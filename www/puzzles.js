@@ -208,11 +208,12 @@ function pzAsk(s, z, d, act, i, o) {
 var TODAY = null;       // tests set it
 function today() { if (TODAY) return TODAY; var d = new Date(), t = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + t(d.getMonth() + 1) + "-" + t(d.getDate()); }
 function dayNumber(t) { var p = t.split("-").map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 864e5); }
-var CASE_JOBS = [["clue", 5, "Find 5 new clues in any case"], ["ask", 6, "Hear 6 new statements in any case"], ["link", 2, "Reach 2 conclusions in any case"], ["solve", 1, "Solve any case"], ["daily", 1, "Solve the case of the day"]];
+var CASE_JOBS = [["clue", 5, "Find 5 new clues in any case"], ["ask", 6, "Hear 6 new statements in any case"], ["link", 2, "Reach 2 conclusions in any case"], ["solve", 1, "Solve any case"], ["daily", 1, "Solve the case of the day"], ["read", 1, "Read about a famous detective you have not read yet"]];
 function quest(s) {
   var t = today();
   if (!s.day || s.day.date !== t) {
-    var r = makeRng(seedOf("sona-quest-" + t)), two = pickN(r, GAMES, 2), job = CASE_JOBS[Math.floor(r() * CASE_JOBS.length)];
+    var jobs = CASE_JOBS.filter(function (j) { return j[0] !== "read" || s.read.length < FAMOUS.length; });      // nothing left to read: no such job
+    var r = makeRng(seedOf("sona-quest-" + t)), two = pickN(r, GAMES, 2), job = jobs[Math.floor(r() * jobs.length)];
     s.day = { date: t, done: false, tasks: [{ kind: "play_" + two[0].id, need: 1, have: 0, text: two[0].win }, { kind: "play_" + two[1].id, need: 1, have: 0, text: two[1].win }, { kind: job[0], need: job[1], have: 0, text: job[2] }] };
   }
   return s.day;
@@ -227,12 +228,12 @@ function streakNow(s) { var n = s.quest.last ? dayNumber(today()) - dayNumber(s.
 PAGES.quest = function (s) {
   var d = quest(s), fresh = d.done && d.tell, say = d.done ? "The quest is done! You have finished " + plural(s.quest.total, "daily quest") + ", " + plural(streakNow(s), "day") + " in a row. Come back tomorrow for a new one." : "Three small jobs for today. Do them in any order."; if (d.done) d.tell = false;
   return page({ title: "Daily quest", ambience: "theme", lines: [say], sound: fresh ? "solved" : "", sayWait: fresh ? 2600 : 0, back: ["home"], picture: "notebook", buttons: d.tasks.map(function (t) {
-    var to = /^play_/.test(t.kind) ? ["game", t.kind.slice(5)] : t.kind === "daily" ? ["case", "d" + d.date] : s.cur && !s.games[s.cur].solved ? ["place"] : ["cases"];
+    var to = /^play_/.test(t.kind) ? ["game", t.kind.slice(5)] : t.kind === "daily" ? ["case", "d" + d.date] : t.kind === "read" ? ["famous"] : s.cur && !s.games[s.cur].solved ? ["place"] : ["cases"];
     return B(t.text, to, t.have >= t.need ? "done" : t.need > 1 ? t.have + " of " + t.need + " done" : "to do");
   }).concat([B("Go back", ["home"])]) });
 };
 function rankOf(n) { var R = [[0, "New Detective"], [1, "Junior Detective"], [5, "Detective"], [12, "Senior Detective"], [25, "Inspector"], [50, "Chief Inspector"], [100, "Master Detective"]]; return R.filter(function (x) { return n >= x[0]; }).pop()[1]; }
 PAGES.progress = function (s) {
   var n = totalSolved(s), stars = Object.keys(s.solved).reduce(function (a, k) { return a + s.solved[k].stars; }, 0);
-  return page({ title: "My progress", back: ["home"], picture: "notebook", lines: ["Your rank: " + rankOf(n) + ".", plural(n, "case") + " solved, with " + plural(stars, "star") + ". Your next case is level " + s.lv + ".", plural(s.won, "puzzle") + " won. " + GAMES.map(function (g) { return g.name.replace("?", "") + ": level " + gameLevel(s, g.id); }).join(". ") + ".", plural(s.quest.total, "daily quest") + " finished. " + plural(streakNow(s), "day") + " in a row now, and " + plural(s.quest.best, "day") + " at best."], buttons: [B("Go back", ["home"])] });
+  return page({ title: "My progress", back: ["home"], picture: "notebook", lines: ["Your rank: " + rankOf(n) + ".", plural(n, "case") + " solved, with " + plural(stars, "star") + ". Your next case is level " + s.lv + ".", plural(s.won, "puzzle") + " won. " + GAMES.map(function (g) { return g.name.replace("?", "") + ": level " + gameLevel(s, g.id); }).join(". ") + ".", "You have read about " + s.read.length + " of " + FAMOUS.length + " famous detectives.", plural(s.quest.total, "daily quest") + " finished. " + plural(streakNow(s), "day") + " in a row now, and " + plural(s.quest.best, "day") + " at best."], buttons: [B("Go back", ["home"])] });
 };

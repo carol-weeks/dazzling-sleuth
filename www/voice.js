@@ -17,7 +17,7 @@ function year(y, s) {
   return two(a) + (b === 0 ? " hundred" : b < 10 ? " oh " + two(b) : " " + two(b));
 }
 // Names that the voices get wrong, written the way they sound. Only the voice uses these.
-var SAID = { Poirot: "Poir-oh", Mycroft: "My-croft", Dupin: "Doo-pan", Croatoan: "Crow-uh-toe-un", Voynich: "Voynitch", Nazca: "Nahz-kah", Peruggia: "Peh-roo-jah", Vucetich: "Voo-cheh-titch", Tutankhamun: "Toot-un-kah-moon", Plato: "Play-toe", Roanoke: "Roe-uh-noke", Clouseau: "Cloo-zoh", incognito: "in-cog-nee-toe" };
+var SAID = { "221B": "two twenty-one B", Vidocq: "Vee-dock", Whicher: "Witcher", Bertillon: "Bear-tee-yon", Dreyfus: "Dry-fuss", Roget: "Ro-zhay", Poirot: "Poir-oh", Mycroft: "My-croft", Dupin: "Doo-pan", Croatoan: "Crow-uh-toe-un", Voynich: "Voynitch", Nazca: "Nahz-kah", Peruggia: "Peh-roo-jah", Vucetich: "Voo-cheh-titch", Tutankhamun: "Toot-un-kah-moon", Plato: "Play-toe", Roanoke: "Roe-uh-noke", Clouseau: "Cloo-zoh", incognito: "in-cog-nee-toe" };
 var SAID_RE = new RegExp("\\b(" + Object.keys(SAID).join("|") + ")\\b", "g");
 var NOT_AN_END = /(?:^|[\s("'])(?:Mr|Mrs|Ms|Dr|St|Rev|Col|Gen|Capt|Lieut|Lt|No|vs|[A-Z])\.$/;
 function people(t) {

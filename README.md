@@ -2,12 +2,13 @@
 
 A detective game for blind and sighted players. You search places for clues, question people who may lie, keep a notebook, link clues to conclusions, and name the culprit with proof. Every case can be solved by logic, without guessing.
 
-Version 0.4.0 has:
+Version 0.5.0 has:
 
 - The Silent Clock, a case written by hand.
 - Cases without end. The game writes a new one for every level. Each is a little harder, up to medium at level 25, and then they stay at medium.
 - Eight puzzle games with levels without end: Mystery Match, Word Search, Secret Code, Number Lock, Mixed-up Letters, Odd One Out, Who Tells the Truth?, and Detective Trivia.
 - A daily quest and a case of the day.
+- The history of 17 famous detectives, 8 from stories and 9 real people, from Sherlock Holmes to Kate Warne.
 
 It is a version for testing, on Linux.
 
@@ -15,7 +16,7 @@ It is a version for testing, on Linux.
 
 - Up and Down: move in a menu. It goes around at the ends. Each item says its place, such as "3 of 7".
 - In a grid (Mystery Match, Word Search), all four arrow keys move.
-- Enter, or a number from 1 to 9: choose. Escape: go back.
+- Enter, or a number from 1 to 9: choose (0 is the tenth). Escape: go back.
 - R: repeat the last message. W: where am I. H: what should I do next.
 - N: notebook. T: think it over.
 - V: how much is said. Left and right square bracket: slower or faster voice.
@@ -34,7 +35,7 @@ It is a version for testing, on Linux.
     result/bin/dazzling-sleuth
     bash tests/all.sh
 
-A case is only data: see www/case1.js. www/casemaker.js makes the endless cases, and www/puzzles.js has the puzzle games and the daily quest. The trivia questions are in www/trivia.js. The rules are in www/detective.js.
+A case is only data: see www/case1.js. www/casemaker.js makes the endless cases, and www/puzzles.js has the puzzle games and the daily quest. The trivia questions are in www/trivia.js, and the detectives in www/famous.js. The rules are in www/detective.js.
 
 ## License
 
