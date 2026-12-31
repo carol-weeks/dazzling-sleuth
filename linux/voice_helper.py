@@ -30,6 +30,9 @@ WHO = {
     "kristin": ("kristin", 0.95, 1.0, "en-us+f3"), "joe": ("joe", 1.02, 1.0, "en-us+m3"),      # the two storytellers
     "finch": ("kristin", 1.06, 0.86, "en-gb+f4"), "rosalind": ("alba", 0.98, 1.05, "en-gb-scotland+f2"),
     "walter": ("joe", 1.08, 0.88, "en-gb+m7"), "oliver": ("northern", 1.0, 1.0, "en-gb-x-gbclan+m1"),
+    # The people of the made cases: four women and four men.
+    "w1": ("kristin", 1.06, 0.86, "en-gb+f4"), "w2": ("alba", 0.98, 1.05, "en-gb-scotland+f2"), "w3": ("alba", 1.05, 0.88, "en-gb-scotland+f4"), "w4": ("kristin", 0.95, 1.13, "en-us+f1"),
+    "m1": ("joe", 1.08, 0.88, "en-gb+m7"), "m2": ("northern", 1.0, 1.0, "en-gb-x-gbclan+m1"), "m3": ("northern", 1.06, 0.87, "en-gb-x-gbclan+m7"), "m4": ("joe", 1.0, 1.12, "en-us+m1"),
 }
 SMALL = 60      # short lines ("Middle.") are kept ready, up to 400 of them
 KEEP = 400      # sound files kept in the folder: more than the longest page needs

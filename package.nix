@@ -18,7 +18,7 @@ let
   northernConfig = fetchurl { url = "${british}/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json"; hash = "sha256-AVnUgWCSOOR+MRFEltAEuG17SdH5WoGt+25f91jZkBM="; };
 in stdenv.mkDerivation {
   pname = "sona-detective-agency";
-  version = "0.2.0";
+  version = "0.3.0";
   # The Windows and Android build folders are large and not needed here.
   src = lib.cleanSourceWith {
     src = lib.cleanSource ./.;
@@ -31,7 +31,7 @@ in stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/sona-detective-agency
     mkdir -p $d/www $d/linux $d/voices $out/bin $out/libexec
-    cp www/case1.js www/detective.js www/sounds.js www/voice.js www/draw.js $d/www/
+    cp www/case1.js www/casemaker.js www/detective.js www/puzzles.js www/sounds.js www/voice.js www/draw.js $d/www/
     cp linux/main.js linux/makesounds.js linux/voice_helper.py $d/linux/
     python3 linux/make_jazz.py ${soundfont-fluid}/share/soundfonts/FluidR3_GM2-2.sf2 $d/linux/jazz.wav
     cp LICENSE VOICES.md $d/

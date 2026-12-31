@@ -12,4 +12,6 @@ The game uses these free parts. Thank you to everyone who made them.
 
 - The soft jazz is an original tune, written as MIDI by linux/make_jazz.py. FluidSynth (GNU Lesser General Public License, version 2.1 or later) plays it with the instruments of the Fluid R3 GM soundfont by Frank Wen (MIT License).
 
+The people of the endless cases use the same four voices, played a little higher or deeper.
+
 The story, the sounds and the tunes are original and made for this game.

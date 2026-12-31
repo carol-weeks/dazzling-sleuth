@@ -7,7 +7,7 @@
 "use strict";
 var CASES = (typeof CASES === "undefined") ? [] : CASES;
 CASES.push({
-  id: "clock", title: "The Silent Clock", start: "clockroom",
+  id: "clock", title: "The Silent Clock", owner: "finch", start: "clockroom",
   about: "A gold watch vanishes from a locked glass case on a rainy night. Three places, three suspects, ten clues.",
   intro: "It is Wednesday night, and the rain is pouring down. Mrs. Finch of Fernwood House has telephoned you. Her gold Marigold Watch is gone from its locked glass case. Three people were in or near the house: Rosalind, her niece. Oliver, the gardener. And Mr. Crumb, who mends the clocks. The front door was bolted all evening, so one of them is the thief. You arrive at half past nine, and Mrs. Finch leads you to the Clock Room.",
   places: {

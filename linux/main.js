@@ -17,9 +17,9 @@ const WWW = GLib.getenv("SONA_DETECTIVE_AGENCY_WWW") || GLib.build_filenamev([HE
 const SILENT = !!GLib.getenv("SONA_DETECTIVE_AGENCY_SILENT");   // tests: no speech, no sound
 const FAKE_SINK = !!GLib.getenv("SONA_DETECTIVE_AGENCY_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["case1.js", "detective.js", "sounds.js", "voice.js", "draw.js"];
+const FILES = ["case1.js", "casemaker.js", "detective.js", "puzzles.js", "sounds.js", "voice.js", "draw.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, totalSolved, plural, drawScene, SK, SDAVoice })");
+  "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice })");
 
 // ---- Settings and players ---------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-detective-agency"]);
@@ -217,7 +217,7 @@ class Win {
     const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER }); scroll.add(box);
     this.stack.add_named(scroll, id); scroll.show_all(); this.stack.set_visible_child_name(id);
     for (const n of this.stack.get_children()) if (n !== scroll) this.stack.remove(n);
-    this.pageCount = (this.pageCount || 0) + 1; this.pageId = id; this.backFn = null; this.menu = null; this.title = title; this.win.set_title(title.startsWith(NAME) ? title : title + " - " + NAME);
+    this.pageCount = (this.pageCount || 0) + 1; this.pageId = id; this.backFn = null; this.menu = null; this.grid = null; this.hint = null; this.title = title; this.win.set_title(title.startsWith(NAME) ? title : title + " - " + NAME);
     if (focus) { this.quiet = true; focus.grab_focus(); this.quiet = false; }
   }
   onFocus(widget) {
@@ -234,7 +234,7 @@ class Win {
     const colors = this.settings.contrast
       ? "window, scrolledwindow, viewport, box, label { background: #000; color: #fff; } button { background: #000; color: #ff0; border: 3px solid #ff0; } button:focus { background: #ff0; color: #000; } button label { background: transparent; color: inherit; }"
       : "window, viewport { background: #f4f7f3; } button { background: #ffffff; border: 2px solid #1f6f6b; border-radius: 14px; } button:focus { background: #ffe7a3; outline: 4px solid #1c71d8; } .status { background: #dcebe6; }";
-    this.css.load_from_data(`* { font-size: ${size}px; } .title { font-size: ${size + 10}px; font-weight: bold; } button { padding: 10px; } .big { font-size: ${size + 4}px; font-weight: bold; } ${colors}`);
+    this.css.load_from_data(`* { font-size: ${size}px; } .title { font-size: ${size + 10}px; font-weight: bold; } button { padding: 10px; } .found { background: #cfe8c8; border-color: #2c6e2c; } .big { font-size: ${size + 4}px; font-weight: bold; } ${colors}`);
   }
   persist() { if (this.user) saveStore(this.store); }
   profile() { return this.user ? this.store.users[this.user] : null; }
@@ -254,19 +254,23 @@ class Win {
   show(spec, here) {
     this.persist(); this.here = here;
     const text = spec.lines.map(l => { const w = this.label(l); w.set_selectable(true); w.set_can_focus(false); return w; });
-    const n = spec.buttons.length;
-    const buttons = spec.buttons.map((b, i) => { const w = this.button((b.desc ? b.label + " (" + b.desc + ")" : b.label).replace(/_/g, "__"), () => this.doButton(b), "", b.label + (b.desc ? ", " + b.desc : "") + ", " + (i + 1) + " of " + n); w.get_child().set_xalign(0); w.get_child().set_line_wrap(true); return w; });
+    const grid = spec.grid || null, skip = grid ? grid.n : 0, n = spec.buttons.length - skip;
+    const buttons = spec.buttons.map((b, i) => {
+      if (i < skip) { const c = this.button(b.face.replace(/_/g, "__"), () => this.doButton(b), "", b.label); if (b.mark) c.get_style_context().add_class("found"); c.get_child().set_line_wrap(true); return c; }
+      const w = this.button((b.desc ? b.label + " (" + b.desc + ")" : b.label).replace(/_/g, "__"), () => this.doButton(b), "", b.label + (b.desc ? ", " + b.desc : "") + ", " + (i - skip + 1) + " of " + n); w.get_child().set_xalign(0); w.get_child().set_line_wrap(true); return w; });
     let art = null;
     if (spec.picture && this.settings.pictures) { art = new Gtk.DrawingArea({ height_request: 170, hexpand: true }); art.connect("draw", (w, cr) => { NS.drawScene(spec.picture, cairoPen(cr), w.get_allocated_width(), w.get_allocated_height()); cr.$dispose(); return false; }); this.name(art, " "); }
-    this.page(spec.id || here[0], spec.title, [art].concat(text, buttons), buttons[0]);
-    this.menu = buttons;
+    let table = null; if (grid) { table = new Gtk.Grid({ row_spacing: 4, column_spacing: 4, column_homogeneous: true }); for (let i = 0; i < skip; i++) { buttons[i].set_hexpand(true); table.attach(buttons[i], i % grid.cols, Math.floor(i / grid.cols), 1, 1); } }
+    const first = buttons[spec.focus || 0] || buttons[0];
+    this.page(spec.id || here[0], spec.title, [art].concat(text, table, buttons.slice(skip)), first);
+    this.menu = buttons; this.grid = grid; this.hint = spec.hint || null;
     this.backFn = spec.back ? () => this.open(...spec.back) : spec.backAct ? () => this.job(spec.backAct) : null;
     if (spec.ambience) this.audio.music(spec.ambience);
     if (spec.sound) this.audio.play(spec.sound);
     if (spec.sayWait && this.settings.sounds) this.speaker.stop();
     // Then the first button, which already has the focus, unless a screen reader says it.
     const said = spec.say.slice(); this.last = said;
-    this.later(this.settings.sounds ? spec.sayWait : 0, () => { this.say(said, true); if (this.settings.speech && this.settings.speakMenus && buttons[0].has_focus) this.speak([["narrator", Atk.Object.prototype.get_name.call(buttons[0].get_accessible()) + "."]], false); });
+    this.later(this.settings.sounds ? spec.sayWait : 0, () => { this.say(said, true); if (this.settings.speech && this.settings.speakMenus && first.has_focus && !grid) this.speak([["narrator", Atk.Object.prototype.get_name.call(first.get_accessible()) + "."]], false); });
   }
   // A page may hold back its sound or its words, so they do not talk over each other. Leaving the page stops both.
   later(ms, fn) { if (!ms) { fn(); return; } const n = this.pageCount; GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { if (n === this.pageCount) fn(); return false; }); }
@@ -279,7 +283,17 @@ class Win {
     if (i < 0 || i >= m.length) { i = (i + m.length) % m.length; this.audio.play("wrap"); }
     m[i].grab_focus();
   }
-  inCase() { const s = this.save(); return this.signedIn && s.cur && !s.games[s.cur].solved && !/^(home|cases|case|sure|begin|help|settings|account|signin|password|password2|newplayer|rename)$/.test(this.pageId); }
+  // The arrows in a grid. Up and Down leave it at the bottom, for the buttons below, and come back.
+  moveGrid(key) {
+    const m = this.menu, G = this.grid, at = m.indexOf(this.win.get_focus()), end = m.length - G.n; let to;
+    if (at < 0) to = 0;
+    else if (at >= G.n) { if (key === "Up") to = at > G.n ? at - 1 : G.n - G.cols; else if (key === "Down") to = at + 1; else return; }
+    else if (key === "Left" || key === "Right") { const row = Math.floor(at / G.cols) * G.cols, w = Math.min(G.cols, G.n - row), c = at - row + (key === "Left" ? -1 : 1); if (c < 0 || c >= w) this.audio.play("wrap"); to = row + (c + w) % w; }
+    else { to = at + (key === "Up" ? -G.cols : G.cols); if (to >= G.n) to = G.n; }
+    if (to < 0) { this.audio.play("wrap"); to = m.length - 1; } else if (to >= m.length) { this.audio.play("wrap"); to = 0; }
+    if (end >= 0) m[to].grab_focus();
+  }
+  inCase() { const s = this.save(); return this.signedIn && s.cur && !s.games[s.cur].solved && NS.isCasePage(this.pageId); }
   homePage(greet) { this.show(NS.PAGES.home(this.save(), this.user, greet), ["home"]); this.backFn = null; }
   // ---- sign in
   nameTaken(n, except) { return Object.keys(this.store.users).some(k => k !== except && k.toLowerCase() === n.toLowerCase()); }
@@ -374,11 +388,11 @@ class Win {
       check("Sound _effects", "sounds"), scale("Effects _volume:", "effectsVolume", 0, 100), check("_Background sound: rain, clocks and jazz", "music", () => this.audio.refreshMusic()), scale("Rain and clocks vol_ume:", "musicVolume", 0, 100, () => this.audio.musicVolume()), check("Soft _jazz", "jazz", () => this.audio.jazz()), scale("Ja_zz volume:", "jazzVolume", 0, 100, () => this.audio.jazz()),
       check("Show p_ictures", "pictures"), check("_Large text", "large", () => this.applyStyle()), check("_High contrast", "contrast", () => this.applyStyle()),
       this.label(this.user ? "Settings are saved for " + this.user + "." : "You are a guest: settings are not saved."), this.button("_Back", () => back())], combo); this.backFn = back;
-    this.say("Settings. Difficulty, how much is said, voice, sounds, pictures and text size. Use Tab to move. Press Escape when you are done.", true);
+    this.say("Settings. Difficulty of the hints, how much is said, voice, sounds, pictures and text size. Use Tab to move. Press Escape when you are done.", true);
   }
   helpPage() {
-    const from = this.inCase() ? this.here : null; this.show(NS.PAGES.help(this.save(), !this.signedIn), ["help"]);
-    if (from) { this.backFn = () => this.open("place"); }
+    const from = this.inCase() ? ["place"] : this.pageId === "pz" ? ["pz"] : null; this.show(NS.PAGES.help(this.save(), !this.signedIn), ["help"]);
+    if (from) { this.backFn = () => this.open(...from); this.menu[0].connect("clicked", () => this.open(...from)); }
   }
   whereText() { return NS.whereAmI(this.save(), this.title, this.pageId); }
   // ---- keys
@@ -396,12 +410,15 @@ class Win {
     const mods = ev.get_state()[1], ctrl = !!(mods & Gdk.ModifierType.CONTROL_MASK), alt = !!(mods & (Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK));
     if (ctrl && /^[sS]$/.test(name)) { this.persist(); this.audio.play("find"); this.say(this.user ? "Saved." : "You are a guest. Make a player to save: Sign in and save progress, in the main menu.", true, true); return true; }
     if (ctrl || alt || this.win.get_focus() instanceof Gtk.Entry) return false;
+    const arrow = /^(?:KP_)?(Up|Down|Left|Right)$/.exec(name);
+    if (this.menu && this.grid && arrow) { this.moveGrid(arrow[1]); return true; }
+    if (name === "F5") { if (this.last) this.say(this.last, true); return true; }
     if (this.menu) {
       if (name === "Down" || name === "KP_Down") { this.move(1); return true; }
       if (name === "Up" || name === "KP_Up") { this.move(-1); return true; }
       if (name === "Home") { this.move(0, 0); return true; }
       if (name === "End") { this.move(0, this.menu.length - 1); return true; }
-      if (/^(KP_)?[1-9]$/.test(name)) { const b = this.menu[name.slice(-1) - 1]; if (b) b.clicked(); else this.audio.play("wrong", 0, 0.5); return true; }
+      if (!this.grid && /^(KP_)?[1-9]$/.test(name)) { const b = this.menu[name.slice(-1) - 1]; if (b) b.clicked(); else this.audio.play("wrong", 0, 0.5); return true; }
     }
     if (!this.signedIn && !/^[rRwW]$/.test(name)) return false;
     if (name === "bracketleft" || name === "bracketright") { st.rate = Math.max(90, Math.min(300, st.rate + (name === "bracketleft" ? -15 : 15))); this.persist(); this.say("Voice speed " + Math.round(st.rate / 1.65) + " percent.", true, true); return true; }
@@ -411,6 +428,7 @@ class Win {
     if (k === "w") { this.say(this.whereText(), true, true); return true; }
     if (k === "j") { st.jazz = !st.jazz; this.persist(); this.audio.jazz(); this.say(st.jazz ? (st.music ? "Jazz on." : "Jazz on, but background sound is off. Press F4 to hear it.") : "Jazz off.", true, true); return true; }
     if (k === "v") { const V = Object.keys(NS.VERBOSITY); st.verbosity = V[(V.indexOf(st.verbosity) + 1) % V.length]; NS.setOptions(st); this.persist(); this.say(st.verbosity + ": " + NS.VERBOSITY[st.verbosity] + ".", true, true); return true; }
+    if (k === "h" && this.hint) { this.open(...this.hint); return true; }
     if (/^[hnt]$/.test(k)) { if (this.inCase()) this.open({ h: "hint", n: "notebook", t: "think" }[k]); else this.say("That key works during a case.", true, true); return true; }
     return false;
   }
@@ -428,22 +446,39 @@ function selfTest(w) {
     // The menu goes around, and every button says its place in the menu.
     settle(); w.move(-1); if (w.win.get_focus() !== w.menu[w.menu.length - 1]) fail("no wrap up"); w.move(1); if (w.win.get_focus() !== w.menu[0]) fail("no wrap down");
     w.menu.forEach((b, i) => { if (!label(b).endsWith((i + 1) + " of " + w.menu.length)) fail("no count: " + label(b)); });
-    press("Choose a case"); press("The Silent Clock"); press("Start this case"); press("Begin");
-    const c = NS.CASES[0], g = () => w.save().games.clock, know = l => l.find(x => g().clues.includes(x) || g().said.includes(x));
-    const topic = id => { for (const p in c.people) for (const t of c.people[p].topics) if (t.id === id) return [p, t.name]; };
-    const choose = id => { if (c.clues[id]) { press("Clues"); press(c.clues[id].name); } else { const [p, t] = topic(id); press("What " + c.people[p].name + " said"); press(t); } };
-    for (let i = 0; i < 100; i++) {
-      const s = NS.nextStep(c, g()); w.open("place"); settle(); if (s.kind === "accuse") break;
-      if (s.place && s.place !== g().loc) { press("Go somewhere else"); press(c.places[s.place].name); }
-      if (s.kind === "look") { press("Examine something"); press(c.things[s.thing].name); } else if (s.kind === "ask") { press("Talk to"); press(c.people[s.person].name); press(topic(s.topic)[1]); }
-      else { const q = c.questions.find(q => q.id === s.q); press("Think it over"); press(q.ask); press(q.answers[q.right]); choose(know(q.proof[0])); choose(know(q.proof[1])); if (w.title !== "That fits!") fail("link " + q.id + " " + w.title); }
-    }
+    const playCase = (c, begin) => {
+      for (const t of begin) press(t); press("Start this case"); press("Begin");
+      const g = () => w.save().games[c.id], know = l => l.find(x => g().clues.includes(x) || g().said.includes(x));
+      const topic = id => { for (const p in c.people) for (const t of c.people[p].topics) if (t.id === id) return [p, t.name]; };
+      const choose = id => { if (c.clues[id]) { press("Clues"); press(c.clues[id].name); } else { const [p, t] = topic(id); press("What " + c.people[p].name + " said"); press(t); } };
+      for (let i = 0; i < 100; i++) {
+        const s = NS.nextStep(c, g()); w.open("place"); settle(); if (s.kind === "accuse") break;
+        if (s.place && s.place !== g().loc) { press("Go somewhere else"); press(c.places[s.place].name); }
+        if (s.kind === "look") { press("Examine something"); press(c.things[s.thing].name); } else if (s.kind === "ask") { press("Talk to"); press(c.people[s.person].name); press(topic(s.topic)[1]); }
+        else { const q = c.questions.find(q => q.id === s.q); press("Think it over"); press(q.ask); press(q.answers[q.right]); choose(know(q.proof[0])); choose(know(q.proof[1])); if (w.title !== "That fits!") fail("link " + q.id + " " + w.title); }
+      }
+      return () => { w.open("place"); press("Name the culprit"); press(c.people[c.accuse.who].name); press(c.accuse.how.answers[c.accuse.how.right]); press(c.accuse.why.answers[c.accuse.why.right]); for (const p of c.accuse.proof) choose(know(p.ok));
+        if (w.title !== "Case solved!" || !loadStore().users["Test Person"].save.solved[c.id]) fail("not solved: " + w.title); };
+    };
+    const c = NS.CASES[0], finish = playCase(c, ["Cases", "The Silent Clock"]);
     for (const p of ["notebook", "timeline", "conclusions", "hint"]) { w.open(p); settle(); } if (!/You are in the/.test(w.whereText())) fail("where: " + w.whereText());
     w.helpPage(); w.backFn(); if (w.pageId !== "place") fail("help did not go back");
     // Saved, and read back from the file.
     const back = loadStore().users["Test Person"].save.games.clock; if (back.clues.length !== 10 || back.ded.length !== c.questions.length) fail("not saved");
-    press("Name the culprit"); press("Mr. Crumb"); press(c.accuse.how.answers[c.accuse.how.right]); press(c.accuse.why.answers[c.accuse.why.right]); for (const p of c.accuse.proof) choose(know(p.ok));
-    if (w.title !== "Case solved!" || !loadStore().users["Test Person"].save.solved.clock) fail("not solved: " + w.title);
+    finish();
+    // A made case, found through the menus.
+    press("Go to the main menu"); playCase(NS.madeCase("g1"), ["Cases", "Next case"])(); if (w.save().lv !== 2) fail("level 2 is not open");
+    // Every puzzle game, by its buttons.
+    const cell = i => { settle(); w.menu[i].clicked(); settle(); n++; };
+    for (const gm of NS.GAMES) {
+      w.homePage(); press("Puzzle games"); press(gm.name); press("Play level 1"); const z = w.save().pz, d = NS.puzzle(z); press("Hint");
+      if (gm.id === "match") { if (!w.grid) fail("no grid"); d.cards.forEach((a, i) => d.cards.forEach((b, j) => { if (j > i && a[1] === b[1]) { cell(i); cell(j); } })); }
+      else if (gm.id === "words") { w.menu[0].grab_focus(); const at = () => w.menu.indexOf(w.win.get_focus()); w.moveGrid("Right"); if (at() !== 1) fail("grid right"); w.moveGrid("Down"); if (at() !== 1 + d.size) fail("grid down"); w.moveGrid("Left"); w.moveGrid("Left"); if (at() !== 2 * d.size - 1) fail("grid wrap"); w.menu[d.size * d.size - 1].grab_focus(); w.moveGrid("Down"); if (at() !== d.size * d.size) fail("grid leave"); w.moveGrid("Up"); if (at() !== d.size * (d.size - 1)) fail("grid back " + at()); for (const x of d.words) { cell(x.from); if (at() !== x.from) fail("grid focus"); cell(x.to); } }
+      else if (gm.id === "lock") { for (const x of d.secret) cell(x - 1); }
+      else for (const q of d.qs) press(q.right);
+      if (w.title !== "You did it!") fail(gm.id + ": " + w.title);
+    }
+    w.homePage(); press("Daily quest"); w.homePage(); press("My progress");
     w.homePage(); w.accountPage(); w.settingsPage(); w.changeNamePage(); w.passwordPage(); w.newPlayerPage(true); w.signInPage(); w.signIn("Test Person"); settle();
     print("SELFTEST OK " + n + " buttons pressed, case solved"); w.quit();
   } catch (e) { fail(e + "\n" + e.stack); }
@@ -455,8 +490,8 @@ function voiceTest(w) {
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
     const fail = m => { print("VOICE FAILED " + m + " said " + JSON.stringify(sp.said)); w.quit(); return false; };
     if (GLib.get_monotonic_time() - began > 90e6) return fail("too slow, step " + step + " loops " + w.audio.loops);
-    if (step === 0 && sp.kind) { if (sp.kind !== "natural") return fail("not Piper"); sp.stop(); sp.said = []; w.speak([["narrator", "The storyteller says a sentence."], ["finch", "Mrs. Finch says a sentence."], ["rosalind", "Rosalind says a sentence."], ["walter", "Mr. Crumb says a sentence."], ["oliver", "Oliver says a sentence."]], false); step = 1; }
-    else if (step === 1 && sp.said.length === 5 && (SILENT || w.audio.loops >= 2 && w.audio.jazzLoops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, five voices, the rain went around " + w.audio.loops + " times, the jazz " + w.audio.jazzLoops); w.quit(); return false; }
+    if (step === 0 && sp.kind) { if (sp.kind !== "natural") return fail("not Piper"); sp.stop(); sp.said = []; w.speak([["narrator", "The storyteller says a sentence."], ...["w3", "w4", "m3", "m4"].map(x => [x, "A new voice says a sentence."]), ["finch", "Mrs. Finch says a sentence."], ["rosalind", "Rosalind says a sentence."], ["walter", "Mr. Crumb says a sentence."], ["oliver", "Oliver says a sentence."]], false); step = 1; }
+    else if (step === 1 && sp.said.length === 9 && (SILENT || w.audio.loops >= 2 && w.audio.jazzLoops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, nine voices, the rain went around " + w.audio.loops + " times, the jazz " + w.audio.jazzLoops); w.quit(); return false; }
     return true;
   });
 }
