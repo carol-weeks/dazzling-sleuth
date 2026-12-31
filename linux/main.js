@@ -17,7 +17,7 @@ const WWW = GLib.getenv("DAZZLING_SLEUTH_WWW") || GLib.build_filenamev([HERE, ".
 const SILENT = !!GLib.getenv("DAZZLING_SLEUTH_SILENT");   // tests: no speech, no sound
 const FAKE_SINK = !!GLib.getenv("DAZZLING_SLEUTH_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "sounds.js", "voice.js", "draw.js"];
+const FILES = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js", "sounds.js", "voice.js", "draw.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice })");
 
@@ -177,7 +177,7 @@ class Win {
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), this.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     const outer = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
     this.stack = new Gtk.Stack({ vexpand: true });
-    this.status = new Gtk.Label({ label: "", wrap: true, xalign: 0, margin: 8, selectable: true, width_chars: 70 });   // a width, or long words make the window taller than the screen
+    this.status = new Gtk.Label({ label: "", wrap: true, xalign: 0, margin: 8, selectable: true, width_chars: 70, ellipsize: 3, lines: 3 });   // a width, or long words make the window taller than the screen; three lines at most, or a long page pushes the buttons out of view (the label still holds it all for a screen reader)
     this.status.get_style_context().add_class("status");
     outer.pack_start(this.stack, true, true, 0); outer.pack_start(this.status, false, false, 0);
     this.win.add(outer);
@@ -420,7 +420,7 @@ class Win {
       if (name === "Up" || name === "KP_Up") { this.move(-1); return true; }
       if (name === "Home") { this.move(0, 0); return true; }
       if (name === "End") { this.move(0, this.menu.length - 1); return true; }
-      if (!this.grid && /^(KP_)?[1-9]$/.test(name)) { const b = this.menu[name.slice(-1) - 1]; if (b) b.clicked(); else this.audio.play("wrong", 0, 0.5); return true; }
+      if (!this.grid && /^(KP_)?[0-9]$/.test(name)) { const b = this.menu[(+name.slice(-1) + 9) % 10]; if (b) b.clicked(); else this.audio.play("wrong", 0, 0.5); return true; }
     }
     if (!this.signedIn && !/^[rRwW]$/.test(name)) return false;
     if (name === "bracketleft" || name === "bracketright") { st.rate = Math.max(90, Math.min(300, st.rate + (name === "bracketleft" ? -15 : 15))); this.persist(); this.say("Voice speed " + Math.round(st.rate / 1.65) + " percent.", true, true); return true; }
@@ -480,6 +480,7 @@ function selfTest(w) {
       else for (const q of d.qs) press(q.right);
       if (w.title !== "You did it!") fail(gm.id + ": " + w.title);
     }
+    w.homePage(); press("Famous detectives"); press("Detectives from stories"); press("Sherlock Holmes"); press("Read the whole history"); if (!w.save().read.includes("holmes")) fail("not marked as read"); press("Next detective"); if (w.title !== "Hercule Poirot") fail("next detective: " + w.title);
     w.homePage(); press("Daily quest"); w.homePage(); press("My progress");
     w.homePage(); w.accountPage(); w.settingsPage(); w.changeNamePage(); w.passwordPage(); w.newPlayerPage(true); w.signInPage(); w.signIn("Test Person"); settle();
     print("SELFTEST OK " + n + " buttons pressed, case solved"); w.quit();

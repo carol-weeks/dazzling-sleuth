@@ -3,8 +3,8 @@
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). SPDX-License-Identifier: AGPL-3.0-or-later
 "use strict";
 const fs = require("fs"), path = require("path"), assert = require("assert");
-const src = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
-const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI, madeCase, caseRules, puzzle, GAMES, rise, quest, dayNumber, setToday: t => { TODAY = t; }, lockScore, lockRules, WORDS, TRIVIA })");
+const src = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
+const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI, madeCase, caseRules, puzzle, GAMES, rise, quest, dayNumber, setToday: t => { TODAY = t; }, lockScore, lockRules, WORDS, TRIVIA, FAMOUS })");
 const part = process.argv[2] || "", doing = x => !part || part === x;
 let pages = 0, longest = 0;
 const seen = new Set();
@@ -92,6 +92,8 @@ if (doing("puzzles")) {
   for (const t of all) { assert(t.ask.endsWith("?") && t.why && t.why.endsWith(".") || t.why.endsWith("?"), t.ask); assert.strictEqual(new Set([t.right, ...t.wrong]).size, 4, t.ask); }
   for (const L of [1, 5, 10, 25]) { const s = G.newSave(), last = {}; for (let i = 0; i < 100; i++) { G.PAGES.pznew(s, "trivia", L); assert.strictEqual(new Set(s.pz.q).size, 5); for (const q of s.pz.q) { if (q in last) assert(i - last[q] >= 5, "asked again after " + (i - last[q]) + " rounds"); last[q] = i; } } assert(s.tv.length <= all.length); }
 }
+// The famous detectives: every page opens, and each one is marked as read once.
+if (doing("puzzles")) { const s = G.newSave(); open(s, ["famous"]); open(s, ["famouslist", 0]); open(s, ["famouslist", 1]); assert.strictEqual(new Set(G.FAMOUS.map(f => f.id)).size, G.FAMOUS.length); for (const f of G.FAMOUS) { open(s, ["detective", f.id]); f.parts.forEach((p, i) => { assert(/[.]$/.test(p[1])); open(s, ["history", f.id, i]); }); open(s, ["history", f.id, -1]); } assert.strictEqual(s.read.length, G.FAMOUS.length); open(s, ["progress"]); }
 // 6. The puzzles: every game, many levels, played by a robot to the end.
 if (doing("puzzles")) for (const gm of G.GAMES) {
   const s = G.newSave(); open(s, ["games"]); G.setOptions({ difficulty: "Standard", verbosity: "Normal" });
@@ -121,11 +123,11 @@ for (let half = 0; half < 4; half++) if (doing("days" + (half + 1))) {
     open(s, ["quest"]); for (const t of G.quest(s).tasks) {
       kinds.add(t.kind); if (t.have >= t.need) continue;
       if (t.kind.startsWith("play_")) { const id = t.kind.slice(5); if (id === "lock") { open(s, ["pznew", id, 1]); for (const n of G.puzzle(s.pz).secret) open(s, ["pz", "num", n]); } else if (id === "match") { open(s, ["pznew", id, 1]); const C = G.puzzle(s.pz).cards; for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) if (C[a][1] === C[b][1]) { open(s, ["pz", "flip", a]); open(s, ["pz", "flip", b]); } } else if (id === "words") { open(s, ["pznew", id, 1]); for (const w of G.puzzle(s.pz).words) { open(s, ["pz", "cell", w.from]); open(s, ["pz", "cell", w.to]); } } else { open(s, ["pznew", id, 1]); for (const q of G.puzzle(s.pz).qs) open(s, ["pz", "pick", q.choices.indexOf(q.right)]); } }
-      else { const c = G.madeCase(t.kind === "daily" ? "d" + s.day.date : "g" + s.lv); facts(c); solve(c, s); }
+      else { if (t.kind === "read") { open(s, ["history", G.FAMOUS.find(f => !s.read.includes(f.id)).id, -1]); continue; } const c = G.madeCase(t.kind === "daily" ? "d" + s.day.date : "g" + s.lv); facts(c); solve(c, s); }
     }
     assert(s.day.done, "quest not finished " + JSON.stringify(s.day)); assert.strictEqual(s.quest.streak, i < 100 ? i + 1 : i - 100); open(s, ["home"]); open(s, ["quest"]);
   }
-  assert.strictEqual(kinds.size, 13); assert.strictEqual(s.quest.total, N - 1);
+  assert.strictEqual(kinds.size, 14); assert.strictEqual(s.quest.total, N - 1);
   // An old save, from version 0.2.0, still works.
   const old = G.fixSave({ v: 1, cur: null, games: {}, solved: { clock: { stars: 2, level: "Standard" } } }); open(old, ["home"]); open(old, ["progress"]); assert.strictEqual(old.lv, 1);
 }
