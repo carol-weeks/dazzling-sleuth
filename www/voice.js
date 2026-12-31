@@ -16,9 +16,12 @@ function year(y, s) {
   if (n >= 2000 && n < 2010) return "two thousand" + (b ? " " + two(b) : "");
   return two(a) + (b === 0 ? " hundred" : b < 10 ? " oh " + two(b) : " " + two(b));
 }
+// Names that the voices get wrong, written the way they sound. Only the voice uses these.
+var SAID = { Poirot: "Poir-oh", Mycroft: "My-croft", Dupin: "Doo-pan", Croatoan: "Crow-uh-toe-un", Voynich: "Voynitch", Nazca: "Nahz-kah", Peruggia: "Peh-roo-jah", Vucetich: "Voo-cheh-titch", Tutankhamun: "Toot-un-kah-moon", Plato: "Play-toe", Roanoke: "Roe-uh-noke", Clouseau: "Cloo-zoh", incognito: "in-cog-nee-toe" };
+var SAID_RE = new RegExp("\\b(" + Object.keys(SAID).join("|") + ")\\b", "g");
 var NOT_AN_END = /(?:^|[\s("'])(?:Mr|Mrs|Ms|Dr|St|Rev|Col|Gen|Capt|Lieut|Lt|No|vs|[A-Z])\.$/;
 function people(t) {
-  return t.replace(/\b(1[1-9]\d\d|20\d\d)(s?)\b(?!,\d)/g, function (_m, y, s) { return year(y, s); }).replace(/--+/g, ", ").replace(/[*_]/g, "");
+  return t.replace(/\b(1[1-9]\d\d|20\d\d)(s?)\b(?!,\d)/g, function (_m, y, s) { return year(y, s); }).replace(SAID_RE, function (m) { return SAID[m]; }).replace(/--+/g, ", ").replace(/[*_]/g, "");
 }
 // Voices can babble when a very short piece ends with a period or with nothing. An exclamation point
 // cures it, and sounds just as calm.

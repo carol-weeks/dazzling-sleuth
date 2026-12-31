@@ -5,8 +5,8 @@
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.3.1";
-var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, seven puzzle games, and a new quest every day.";
+var VERSION = "0.4.0";
+var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, eight puzzle games, and a new quest every day.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",
   Standard: "You work alone, and ask for a hint when you want one",
@@ -22,7 +22,7 @@ function isCasePage(id) { return /^(place|look|examine|talk|person|ask|go|hint|n
 var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
 // ---- The save -------------------------------------------------------------------------
-function newSave() { return { v: 1, cur: null, games: {}, solved: {}, lv: 1, pl: {}, won: 0, pz: null, day: null, quest: { streak: 0, best: 0, total: 0, last: "" }, no: 0 }; }
+function newSave() { return { v: 1, cur: null, games: {}, solved: {}, lv: 1, pl: {}, won: 0, pz: null, day: null, quest: { streak: 0, best: 0, total: 0, last: "" }, no: 0, tv: [] }; }
 function newGame(c) { return { loc: c.start, clues: [], said: [], ded: [], been: [], wrong: 0, hints: 0, tries: 0, solved: false }; }
 function fixSave(s) {
   if (!s || typeof s !== "object" || s.v !== 1) return newSave();
@@ -137,7 +137,7 @@ var PAGES = {
       "Think it over is where you link clues. Choose a question, choose your answer, and then two pieces that prove it. A right answer can open new questions and new places to look.",
       "When you are sure, name the culprit. You say who, how and why, and you show three pieces of proof. You never have to guess.",
       "The cases never run out. Each level is a little harder than the one before, up to medium. From level " + TOP_LEVEL + " on, the cases are always new, but they do not get harder.",
-      "There are also seven puzzle games, with levels that never run out, and a daily quest. In a game with a grid, all four arrow keys move, and Enter chooses. F5 or R repeats the last message.", KEYS] });
+      "There are also eight puzzle games, with levels that never run out, and a daily quest. In a game with a grid, all four arrow keys move, and Enter chooses. F5 or R repeats the last message.", KEYS] });
   },
   cases: function (s) {
     var id = "g" + s.lv, d = "d" + today();

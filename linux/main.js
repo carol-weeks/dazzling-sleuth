@@ -17,7 +17,7 @@ const WWW = GLib.getenv("DAZZLING_SLEUTH_WWW") || GLib.build_filenamev([HERE, ".
 const SILENT = !!GLib.getenv("DAZZLING_SLEUTH_SILENT");   // tests: no speech, no sound
 const FAKE_SINK = !!GLib.getenv("DAZZLING_SLEUTH_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["case1.js", "casemaker.js", "detective.js", "puzzles.js", "sounds.js", "voice.js", "draw.js"];
+const FILES = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "sounds.js", "voice.js", "draw.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice })");
 
