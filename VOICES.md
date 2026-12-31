@@ -10,4 +10,6 @@ The game uses these free parts. Thank you to everyone who made them.
 - ONNX Runtime, from github.com/microsoft/onnxruntime. MIT License.
 - espeak-ng, from github.com/espeak-ng/espeak-ng, works out how words are said. GNU General Public License, version 3 or later.
 
-The story, the sounds and the tune are original and made for this game.
+- The soft jazz is an original tune, written as MIDI by linux/make_jazz.py. FluidSynth (GNU Lesser General Public License, version 2.1 or later) plays it with the instruments of the Fluid R3 GM soundfont by Frank Wen (MIT License).
+
+The story, the sounds and the tunes are original and made for this game.

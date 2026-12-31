@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Sona Detective Agency. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 { lib, stdenv, gjs, gtk3, gobject-introspection, wrapGAppsHook3, gst_all_1, at-spi2-core
-, gsettings-desktop-schemas, python3, espeak-ng, procps, nodejs, fetchurl, piper-tts }:
+, gsettings-desktop-schemas, python3, espeak-ng, procps, nodejs, fetchurl, piper-tts, fluidsynth, soundfont-fluid }:
 
 # Four Piper voices that run on this computer (rhasspy/piper-voices): Kristin (public domain),
 # Joe (CC0), Alba (CC BY 4.0) and Northern English Male (CC BY-SA 4.0). Without Piper, eSpeak NG talks. See VOICES.md.
@@ -18,13 +18,13 @@ let
   northernConfig = fetchurl { url = "${british}/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json"; hash = "sha256-AVnUgWCSOOR+MRFEltAEuG17SdH5WoGt+25f91jZkBM="; };
 in stdenv.mkDerivation {
   pname = "sona-detective-agency";
-  version = "0.1.0";
+  version = "0.2.0";
   # The Windows and Android build folders are large and not needed here.
   src = lib.cleanSourceWith {
     src = lib.cleanSource ./.;
     filter = path: type: !(type == "directory" && (baseNameOf path == "build" || baseNameOf path == "cache"));
   };
-  nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection ];
+  nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection python3 fluidsynth ];
   buildInputs = [ gjs gtk3 at-spi2-core gsettings-desktop-schemas gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good ];
   dontBuild = true;
   installPhase = ''
@@ -33,6 +33,7 @@ in stdenv.mkDerivation {
     mkdir -p $d/www $d/linux $d/voices $out/bin $out/libexec
     cp www/case1.js www/detective.js www/sounds.js www/voice.js www/draw.js $d/www/
     cp linux/main.js linux/makesounds.js linux/voice_helper.py $d/linux/
+    python3 linux/make_jazz.py ${soundfont-fluid}/share/soundfonts/FluidR3_GM2-2.sf2 $d/linux/jazz.wav
     cp LICENSE VOICES.md $d/
     cat > $out/bin/sona-detective-agency <<SH
     #!${stdenv.shell}

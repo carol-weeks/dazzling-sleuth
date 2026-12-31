@@ -5,7 +5,7 @@
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.1.0";
+var VERSION = "0.2.0";
 var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",
@@ -90,7 +90,7 @@ function page(o) {
   return o;
 }
 var full = function () { return OPT.verbosity === "Full"; }, short = function () { return OPT.verbosity === "Short"; };
-var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 the music and the rain.";
+var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 all the background sound. J turns only the jazz on or off.";
 
 // ---- Picking a piece of proof: first clues, or the words of one person, then the piece itself.
 // job: ["q", question, answer, first piece] or ["a", who, how, why, piece, piece].

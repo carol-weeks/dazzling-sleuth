@@ -2,7 +2,7 @@
 
 A detective game for blind and sighted players. You search places for clues, question people who may lie, keep a notebook, link clues to conclusions, and name the culprit with proof. Every case can be solved by logic, without guessing.
 
-Version 0.1.0 has one case, The Silent Clock: three places, three suspects and ten clues. It is a first version for testing, on Linux.
+Version 0.2.0 has one case, The Silent Clock: three places, three suspects and ten clues. It is a first version for testing, on Linux.
 
 ## Keys
 
@@ -12,7 +12,7 @@ Version 0.1.0 has one case, The Silent Clock: three places, three suspects and t
 - N: notebook. T: think it over.
 - V: how much is said. Left and right square bracket: slower or faster voice.
 - Control S: save now. The game also saves after every step.
-- F1: help. F2: voice. F3: sounds. F4: music, rain and clocks.
+- F1: help. F2: voice. F3: sounds. F4: all background sound (rain, clocks and jazz). J: only the jazz.
 
 ## Levels
 

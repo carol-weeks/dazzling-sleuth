@@ -24,7 +24,7 @@ const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).jo
 // ---- Settings and players ---------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-detective-agency"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
-const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, sounds: true, effectsVolume: 90, music: true, musicVolume: 35,
+const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, sounds: true, effectsVolume: 90, music: true, musicVolume: 35, jazz: true, jazzVolume: 20,
   difficulty: "Standard", verbosity: "Normal", pictures: true, large: false, contrast: false };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
@@ -86,12 +86,21 @@ class Audio {
     this.ok = Gst !== null && Gst.ElementFactory.find("playbin") !== null;
     if (this.ok) { if (SILENT) this.ok = false; try { this.maker = Gio.Subprocess.new(["gjs", GLib.build_filenamev([HERE, "makesounds.js"]), this.dir, WWW], Gio.SubprocessFlags.NONE); } catch (e) { this.maker = null; } }
   }
+  // The soft jazz is made by FluidSynth when the game is built. Without it, the menus have the older tune.
+  jazzFile() { return GLib.build_filenamev([HERE, "jazz.wav"]); }
+  hasJazz() { return GLib.file_test(this.jazzFile(), GLib.FileTest.EXISTS); }
+  jazz() {
+    const on = this.ok && this.settings.music && this.settings.jazz && this.hasJazz();
+    if (!on) { if (this.jazzLoop) { this.stopLoop(this.jazzLoop); this.jazzLoop = null; } return; }
+    if (this.jazzLoop) { this.jazzLoop.pb.set_property("volume", this.settings.jazzVolume / 100); return; }
+    this.jazzLoop = this.loop(this.jazzFile(), this.settings.jazzVolume / 100, "jazzLoops");
+  }
   path(name) { return GLib.build_filenamev([this.dir, name + ".wav"]); }
   has(name) { return GLib.file_test(this.path(name), GLib.FileTest.EXISTS); }
-  bin(name, vol) {
+  bin(file, vol) {
     const pb = Gst.ElementFactory.make("playbin", null); if (!pb) return null;
     if (FAKE_SINK) pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
-    pb.set_property("uri", GLib.filename_to_uri(this.path(name), null)); pb.set_property("volume", Math.max(0, Math.min(1.5, vol))); return pb;
+    pb.set_property("uri", GLib.filename_to_uri(file, null)); pb.set_property("volume", Math.max(0, Math.min(1.5, vol))); return pb;
   }
   // A few players, used again and again. (A new one for every sound leaks open files, and after a while the app goes silent.)
   player() {
@@ -115,28 +124,33 @@ class Audio {
     if (p.pan) p.pan.set_property("panorama", Math.max(-1, Math.min(1, pan || 0)));
     p.pb.set_state(Gst.State.PLAYING);
   }
-  // loud: a song the player chose to hear, not music in the background.
+  // The air of a place: rain and clocks.
   music(name, loud) {
     if (!this.ok) return;
+    this.jazz(); if (name === "theme" && this.hasJazz()) name = null;   // in the menus the jazz plays alone
     if (this.song === name && this.musicBin) return;
     this.stopMusic(); this.song = name; this.loud = !!loud;
     if (!name || !this.settings.music) return;
     if (!this.has("music_" + name)) { if (!this.wait) this.wait = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => { this.wait = 0; const s = this.song; this.song = null; if (s) this.music(s, this.loud); return false; }); return; }
-    const pb = this.bin("music_" + name, Math.max(this.settings.musicVolume, this.loud ? 80 : 0) / 100); if (!pb) return;
+    this.musicLoop = this.loop(this.path("music_" + name), this.settings.musicVolume / 100, "loops"); this.musicBin = this.musicLoop && this.musicLoop.pb;
+  }
+  loop(file, vol, count) {
+    const pb = this.bin(file, vol); if (!pb) return null;
     const bus = pb.get_bus(); bus.add_signal_watch(); let going = false;
     // A segment that starts again without a gap, so the rain never stops for a moment.
     const again = first => pb.seek(1.0, Gst.Format.TIME, Gst.SeekFlags.SEGMENT | (first ? Gst.SeekFlags.FLUSH : 0), Gst.SeekType.SET, 0, Gst.SeekType.NONE, 0);
     bus.connect("message", (_b, msg) => {
       if (msg.type === Gst.MessageType.ASYNC_DONE && !going) { going = true; again(true); pb.set_state(Gst.State.PLAYING); }
-      else if (msg.type === Gst.MessageType.SEGMENT_DONE) { this.loops = (this.loops || 0) + 1; again(false); }
+      else if (msg.type === Gst.MessageType.SEGMENT_DONE) { this[count] = (this[count] || 0) + 1; again(false); }
       else if (msg.type === Gst.MessageType.EOS) pb.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0);
     });
-    this.musicBin = pb; this.musicBus = bus; pb.set_state(Gst.State.PAUSED);
+    pb.set_state(Gst.State.PAUSED); return { pb: pb, bus: bus };
   }
+  stopLoop(l) { l.pb.set_state(Gst.State.NULL); l.bus.remove_signal_watch(); }
   musicVolume() { if (this.musicBin) this.musicBin.set_property("volume", this.settings.musicVolume / 100); }
-  stopMusic() { if (this.musicBin) { this.musicBin.set_state(Gst.State.NULL); this.musicBus.remove_signal_watch(); this.musicBin = null; } }
-  refreshMusic() { const s = this.song; this.stopMusic(); this.song = null; if (s) this.music(s, this.loud); }
-  stopAll() { this.ok = false; if (this.wait) { GLib.source_remove(this.wait); this.wait = 0; } for (const p of this.players) { p.pb.set_state(Gst.State.NULL); p.bus.remove_signal_watch(); } this.players = []; this.stopMusic(); if (this.maker) this.maker.force_exit(); }
+  stopMusic() { if (this.musicBin) { this.stopLoop(this.musicLoop); this.musicBin = this.musicLoop = null; } }
+  refreshMusic() { this.jazz(); const s = this.song; this.stopMusic(); this.song = null; if (s) this.music(s, this.loud); }
+  stopAll() { this.ok = false; this.jazz(); if (this.wait) { GLib.source_remove(this.wait); this.wait = 0; } for (const p of this.players) { p.pb.set_state(Gst.State.NULL); p.bus.remove_signal_watch(); } this.players = []; this.stopMusic(); if (this.maker) this.maker.force_exit(); }
 }
 function cairoPen(cr) {
   const set = c => cr.setSourceRGB(c[0], c[1], c[2]);
@@ -357,7 +371,7 @@ class Win {
     const who = Object.keys(NS.SDAVoice.VOICES), [vbox] = this.combo("The st_oryteller:", who.map(k => NS.SDAVoice.VOICES[k]), who.indexOf(st.voice), v => { st.voice = who[v]; this.persist(); this.say("Hello, my name is " + NS.SDAVoice.VOICES[st.voice].split(",")[0] + ". I will tell you the story.", true); });
     this.page("settings", "Settings", [dbox, bbox,
       check("The app's own _voice", "speech", () => { if (!st.speech) this.speaker.stop(); }), vbox, check("Read _buttons aloud as I move", "speakMenus"), scale("Voice s_peed:", "rate", 90, 300),
-      check("Sound _effects", "sounds"), scale("Effects _volume:", "effectsVolume", 0, 100), check("_Music, rain and clocks", "music", () => this.audio.refreshMusic()), scale("M_usic, rain and clocks volume:", "musicVolume", 0, 100, () => this.audio.musicVolume()),
+      check("Sound _effects", "sounds"), scale("Effects _volume:", "effectsVolume", 0, 100), check("_Background sound: rain, clocks and jazz", "music", () => this.audio.refreshMusic()), scale("Rain and clocks vol_ume:", "musicVolume", 0, 100, () => this.audio.musicVolume()), check("Soft _jazz", "jazz", () => this.audio.jazz()), scale("Ja_zz volume:", "jazzVolume", 0, 100, () => this.audio.jazz()),
       check("Show p_ictures", "pictures"), check("_Large text", "large", () => this.applyStyle()), check("_High contrast", "contrast", () => this.applyStyle()),
       this.label(this.user ? "Settings are saved for " + this.user + "." : "You are a guest: settings are not saved."), this.button("_Back", () => back())], combo); this.backFn = back;
     this.say("Settings. Difficulty, how much is said, voice, sounds, pictures and text size. Use Tab to move. Press Escape when you are done.", true);
@@ -374,7 +388,7 @@ class Win {
     if (name === "F1") { if (this.pageId !== "help") this.helpPage(); return true; }
     if (name === "F2") { st.speech = !st.speech; this.persist(); if (!st.speech) this.speaker.stop(); this.speaker.say(st.speech ? "Voice on." : "Voice off.", true, st.rate); return true; }
     if (name === "F3") { st.sounds = !st.sounds; this.persist(); this.say(st.sounds ? "Sound effects on." : "Sound effects off.", true); return true; }
-    if (name === "F4") { st.music = !st.music; this.persist(); this.audio.refreshMusic(); this.say(st.music ? "Music on." : "Music off.", true); return true; }
+    if (name === "F4") { st.music = !st.music; this.persist(); this.audio.refreshMusic(); this.say(st.music ? "Background sound on." : "Background sound off.", true); return true; }
     if (name === "Escape") {
       this.speaker.stop(); if (this.backFn) this.backFn();
       return true;
@@ -395,6 +409,7 @@ class Win {
     const k = name.toLowerCase();
     if (k === "r") { if (this.last) this.say(this.last, true); return true; }
     if (k === "w") { this.say(this.whereText(), true, true); return true; }
+    if (k === "j") { st.jazz = !st.jazz; this.persist(); this.audio.jazz(); this.say(st.jazz ? (st.music ? "Jazz on." : "Jazz on, but background sound is off. Press F4 to hear it.") : "Jazz off.", true, true); return true; }
     if (k === "v") { const V = Object.keys(NS.VERBOSITY); st.verbosity = V[(V.indexOf(st.verbosity) + 1) % V.length]; NS.setOptions(st); this.persist(); this.say(st.verbosity + ": " + NS.VERBOSITY[st.verbosity] + ".", true, true); return true; }
     if (/^[hnt]$/.test(k)) { if (this.inCase()) this.open({ h: "hint", n: "notebook", t: "think" }[k]); else this.say("That key works during a case.", true, true); return true; }
     return false;
@@ -441,7 +456,7 @@ function voiceTest(w) {
     const fail = m => { print("VOICE FAILED " + m + " said " + JSON.stringify(sp.said)); w.quit(); return false; };
     if (GLib.get_monotonic_time() - began > 90e6) return fail("too slow, step " + step + " loops " + w.audio.loops);
     if (step === 0 && sp.kind) { if (sp.kind !== "natural") return fail("not Piper"); sp.stop(); sp.said = []; w.speak([["narrator", "The storyteller says a sentence."], ["finch", "Mrs. Finch says a sentence."], ["rosalind", "Rosalind says a sentence."], ["walter", "Mr. Crumb says a sentence."], ["oliver", "Oliver says a sentence."]], false); step = 1; }
-    else if (step === 1 && sp.said.length === 5 && (SILENT || w.audio.loops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, five voices, the rain went around " + w.audio.loops + " times"); w.quit(); return false; }
+    else if (step === 1 && sp.said.length === 5 && (SILENT || w.audio.loops >= 2 && w.audio.jazzLoops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, five voices, the rain went around " + w.audio.loops + " times, the jazz " + w.audio.jazzLoops); w.quit(); return false; }
     return true;
   });
 }
