@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Sona Detective Agency
+Name=Dazzling Sleuth
 Comment=Solve mysteries by logic: search for clues, question suspects, and name the culprit with proof. For blind and sighted people.
-Exec=sona-detective-agency
-Icon=org.sona.DetectiveAgency
+Exec=dazzling-sleuth
+Icon=org.sona.DazzlingSleuth
 Terminal=false
 Categories=Game;AdventureGame;
 Keywords=detective;mystery;clues;case;accessible;

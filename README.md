@@ -1,18 +1,26 @@
-# Sona Detective Agency
+# Dazzling Sleuth
 
 A detective game for blind and sighted players. You search places for clues, question people who may lie, keep a notebook, link clues to conclusions, and name the culprit with proof. Every case can be solved by logic, without guessing.
 
-Version 0.1.0 has one case, The Silent Clock: three places, three suspects and ten clues. It is a first version for testing, on Linux.
+Version 0.3.1 has:
+
+- The Silent Clock, a case written by hand.
+- Cases without end. The game writes a new one for every level. Each is a little harder, up to medium at level 25, and then they stay at medium.
+- Seven puzzle games with levels without end: Mystery Match, Word Search, Secret Code, Number Lock, Mixed-up Letters, Odd One Out, and Who Tells the Truth?
+- A daily quest and a case of the day.
+
+It is a version for testing, on Linux.
 
 ## Keys
 
 - Up and Down: move in a menu. It goes around at the ends. Each item says its place, such as "3 of 7".
+- In a grid (Mystery Match, Word Search), all four arrow keys move.
 - Enter, or a number from 1 to 9: choose. Escape: go back.
 - R: repeat the last message. W: where am I. H: what should I do next.
 - N: notebook. T: think it over.
 - V: how much is said. Left and right square bracket: slower or faster voice.
 - Control S: save now. The game also saves after every step.
-- F1: help. F2: voice. F3: sounds. F4: music, rain and clocks.
+- F1: help. F2: voice. F3: sounds. F4: all background sound (rain, clocks and jazz). J: only the jazz.
 
 ## Levels
 
@@ -23,10 +31,10 @@ Version 0.1.0 has one case, The Silent Clock: three places, three suspects and t
 ## Build and test
 
     nix-build
-    result/bin/sona-detective-agency
+    result/bin/dazzling-sleuth
     bash tests/all.sh
 
-A case is only data: see www/case1.js. The rules are in www/detective.js.
+A case is only data: see www/case1.js. www/casemaker.js makes the endless cases, and www/puzzles.js has the puzzle games and the daily quest. The rules are in www/detective.js.
 
 ## License
 

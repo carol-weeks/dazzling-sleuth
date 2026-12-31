@@ -1,18 +1,18 @@
-// Plays every case in many ways. Run: node tests/test_case.js [Guided | Standard | Open | links | random]
+// Plays every case in many ways. Run: node tests/test_case.js [Guided | Standard | Open | links | random | made1 to made3 | puzzles | days1 to days4]
 // With no word after it, it does everything. tests/all.sh runs the five parts side by side.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). SPDX-License-Identifier: AGPL-3.0-or-later
 "use strict";
 const fs = require("fs"), path = require("path"), assert = require("assert");
-const src = ["case1.js", "detective.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
-const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI })");
+const src = ["case1.js", "casemaker.js", "detective.js", "puzzles.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
+const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI, madeCase, caseRules, puzzle, GAMES, rise, quest, dayNumber, setToday: t => { TODAY = t; }, lockScore, lockRules, WORDS })");
 const part = process.argv[2] || "", doing = x => !part || part === x;
 let pages = 0, longest = 0;
 const seen = new Set();
 function open(s, go) {
   const p = G.PAGES[go[0]](s, ...go.slice(1)); pages++; seen.add(go[0]);
-  assert(p.title && p.buttons.length, "empty page " + go); longest = Math.max(longest, p.buttons.length);
+  assert(p.title && p.buttons.length, "empty page " + go); if (!p.grid) longest = Math.max(longest, p.buttons.length);
   for (const t of [p.title, ...p.lines, ...p.say.map(x => x[1]), ...p.buttons.map(b => b.label + " " + (b.desc || "")), G.whereAmI(s, p.title, p.id || go[0])]) assert(typeof t === "string" && !/undefined|NaN|\[object|NAME/.test(t), go + ": " + t);
-  const labels = p.buttons.map(b => b.label); assert(new Set(labels).size === labels.length, "two buttons alike on " + go);
+  const labels = p.buttons.map(b => b.label); assert(!p.grid || p.grid.n <= p.buttons.length); assert(new Set(labels).size === labels.length, "two buttons alike on " + go);
   for (const b of p.buttons) assert(b.act || G.PAGES[b.go[0]], "button goes nowhere: " + b.label);
   if (p.back) assert(G.PAGES[p.back[0]], "back goes nowhere on " + go);
   const w = JSON.stringify(s); assert.strictEqual(JSON.stringify(G.fixSave(JSON.parse(w))), w, "the save changed when read back"); return p;
@@ -54,6 +54,74 @@ for (const c of C) {
     G.setOptions({ difficulty: Object.keys(G.DIFFICULTY)[game % 3], verbosity: Object.keys(G.VERBOSITY)[game % 2] }); const s = G.newSave(); let p = open(s, ["begin", c.id]);
     for (let i = 0; i < 400; i++) { const b = p.buttons.filter(b => b.go && !["begin", "home"].includes(b.go[0])); p = b.length ? open(s, b[rnd(b.length)].go) : open(s, p.back || ["place"]); if (!s.cur) p = open(s, ["begin", c.id]); }
   }
+}
+// 5. Made cases: play them by the hints, and work out the thief from the facts alone.
+const solve = (c, s) => {
+  open(s, ["case", c.id]); open(s, ["begin", c.id]); const g = () => s.games[c.id]; let steps = 0;
+  for (;;) {
+    assert(++steps < 200); const n = G.nextStep(c, g()); open(s, ["place"]); if (n.kind === "accuse") break;
+    if (n.kind === "think") { const q = c.questions.find(q => q.id === n.q); open(s, ["think"]); open(s, ["question", q.id]); assert.strictEqual(open(s, ["link", ["q", q.id, q.right, pick(g(), q.proof[0]), pick(g(), q.proof[1])]]).title, "That fits!"); }
+    else { if (n.place !== g().loc) open(s, ["place", n.place]); if (n.kind === "look") { open(s, ["look"]); open(s, ["examine", n.thing]); } else { open(s, ["person", n.person]); open(s, ["ask", n.person, n.topic]); } }
+  }
+  const A = c.accuse; assert.strictEqual(g().clues.length, Object.keys(c.clues).length); assert.strictEqual(g().ded.length, c.questions.length);
+  for (const p of ["clues", "timeline", "conclusions"]) open(s, [p]);
+  for (const who of Object.keys(c.people).filter(p => c.people[p].suspect && p !== A.who)) assert.strictEqual(open(s, ["verdict", ["a", who, A.how.right, A.why.right, ...A.proof.map(p => p.ok[0])]]).title, "Not proven");
+  assert.strictEqual(open(s, ["verdict", ["a", A.who, A.how.right, A.why.right, ...A.proof.map(p => p.ok[0])]]).title, "Case solved!");
+};
+const facts = c => {
+  // Read the records and the traces from the words the player hears, not from the maker's own notes.
+  const W = {}, H = "one two three four five six seven eight nine ten eleven".split(" "); H.forEach((h, i) => { const n = (i + 1) * 60; W[h + " o'clock"] = n; for (const [m, t] of [[5, "five"], [10, "ten"], [15, "a quarter"], [20, "twenty"], [25, "twenty-five"]]) { W[t + " past " + h] = n + m; W[t + " to " + h] = n - m; } W["half past " + h] = n + 30; });
+  const T = W[c.questions.find(q => q.id === "q_time").answers[c.questions.find(q => q.id === "q_time").right].slice(3)]; assert(T, "time");
+  const list = c.clues.k_list.text, trace = c.clues.k_trace.text, left = Object.keys(c.people).filter(p => c.people[p].suspect).filter(p => {
+    const t = c.clues["k_" + p].text, m = /beginning at (.+?) and ending at (.+?)\./.exec(t.slice(t.indexOf(c.people[p].name))) ; assert(m && W[m[1]] && W[m[2]], t);
+    const line = list.split(". ").find(x => x.startsWith(c.people[p].name)); assert(line, list); const v = /(blue|red|green|gray|yellow|star|diamond|circle|wave|cross|lavender|lemon|rose|peppermint|honey|purple|brown|black)/.exec(line.slice(c.people[p].name.length))[1];
+    return new RegExp("\\b" + v + "\\b").test(trace) && !(W[m[1]] <= T && T <= W[m[2]]);
+  });
+  assert.deepStrictEqual(left, [c.accuse.who], c.id + ": the facts do not leave one person");
+};
+for (let k = 1; k <= 3; k++) if (doing("made" + k)) {
+  const s = G.newSave(); s.lv = k; let was = 0;
+  for (let L = k; L <= 600; L += 3) { G.setOptions({ difficulty: Object.keys(G.DIFFICULTY)[L % 3 === 0 ? 0 : (L >> 2) % 3], verbosity: "Normal" }); const c = G.madeCase("g" + L); facts(c); s.lv = Math.max(s.lv, L); solve(c, s); assert.strictEqual(s.lv, L + 1); }
+  for (const L of [1e3, 123456, 999999999]) { const c = G.madeCase("g" + L); facts(c); solve(c, G.newSave()); }
+  for (const p of ["home", "cases", "progress", "quest"]) open(s, [p]); open(s, ["levels", 1]); open(s, ["levels", s.lv - 6]); open(s, ["skip"]);
+  const hard = L => { const R = G.caseRules(L); return R.suspects * 10 + R.places * 3 + R.sums * 2 + R.liar * 2 + R.shared * 3 + R.herrings * 2 - R.gap / 5; }; for (let L = 1; L < 200; L++) { assert(hard(L) >= was); was = hard(L); if (L > 25) assert.strictEqual(hard(L), hard(25)); }
+}
+// 6. The puzzles: every game, many levels, played by a robot to the end.
+if (doing("puzzles")) for (const gm of G.GAMES) {
+  const s = G.newSave(); open(s, ["games"]); G.setOptions({ difficulty: "Standard", verbosity: "Normal" });
+  for (let L = 1; L <= 150; L++) {
+    open(s, ["game", gm.id]); let p = open(s, ["pznew", gm.id, L]); const z = s.pz, d = G.puzzle(z); open(s, ["pz"]); open(s, ["pz", "hint"]);
+    if (gm.id === "match") { assert(d.cards.length <= 16); const by = {}; d.cards.forEach((c, i) => (by[c[1]] = by[c[1]] || []).push(i)); open(s, ["pz", "flip", by[0][0]]); open(s, ["pz", "hint"]); open(s, ["pz", "flip", by[1][0]]); assert.strictEqual(z.st.length, 0); for (const k in by) { open(s, ["pz", "flip", by[k][0]]); p = open(s, ["pz", "flip", by[k][1]]); } }
+    else if (gm.id === "words") { assert(d.size <= 8); open(s, ["pz", "list"]); open(s, ["pz", "cell", 0]); open(s, ["pz", "cell", 0]); for (const w of d.words) { assert.strictEqual(w.at.map(i => d.letters[i]).join(""), w.w); open(s, ["pz", "cell", w.from]); p = open(s, ["pz", "cell", w.to]); } }
+    else if (gm.id === "lock") {
+      // A player who only uses the answers must get there in time.
+      const R = G.lockRules(L); let all = [[]]; for (let i = 0; i < R.n; i++) all = all.flatMap(a => Array.from({ length: R.max }, (_, k) => k + 1).filter(k => !a.includes(k)).map(k => [...a, k]));
+      while (!z.over) { const g = all[0]; for (const n of g) p = open(s, ["pz", "num", n]); if (!z.over) { open(s, ["pz", "tries"]); open(s, ["pz", "num", 1]); open(s, ["pz", "clear"]); } const sc = G.lockScore(d.secret, g).join(); all = all.filter(a => a !== g && G.lockScore(a, g).join() === sc); }
+      assert(z.won, "the lock could not be opened in time");
+    } else {
+      assert.strictEqual(d.qs.length, 5); for (const q of d.qs) { assert(q.choices.length >= 3 && q.choices.filter(c => c === q.right).length === 1 && new Set(q.choices).size === q.choices.length, JSON.stringify(q));
+        if (q.check) { const n = q.choices.length, ok = q.choices.filter((_, w) => q.check.S.filter(x => (x[0] === w) === x[1]).length === (q.check.one ? 1 : n - 1)); assert.deepStrictEqual(ok, [q.right]); }
+        p = open(s, ["pz", "pick", q.choices.indexOf(q.right)]); }
+    }
+    assert.strictEqual(p.title, "You did it!", gm.id + " " + L); assert.strictEqual(s.pl[gm.id], L + 1);
+    if (["code", "odd"].includes(gm.id)) { p = open(s, ["pznew", gm.id, L]); const e = G.puzzle(s.pz); for (const q of e.qs) p = open(s, ["pz", "pick", q.choices.findIndex(c => c !== q.right)]); assert.strictEqual(p.title, "Not this time"); assert.strictEqual(s.pl[gm.id], L + 1); }
+  }
+}
+// 7. The daily quest for two years, in four parts: every one can be finished, and the days in a row are counted.
+for (let half = 0; half < 4; half++) if (doing("days" + (half + 1))) {
+  const s = G.newSave(), kinds = new Set(), N = 183; let day = Date.UTC(2026, 11, 31) + half * N * 864e5;
+  for (let i = 0; i < N; i++, day += 864e5) {
+    G.setToday(new Date(day).toISOString().slice(0, 10)); if (i === 100) continue;      // one day missed
+    open(s, ["quest"]); for (const t of G.quest(s).tasks) {
+      kinds.add(t.kind); if (t.have >= t.need) continue;
+      if (t.kind.startsWith("play_")) { const id = t.kind.slice(5); if (id === "lock") { open(s, ["pznew", id, 1]); for (const n of G.puzzle(s.pz).secret) open(s, ["pz", "num", n]); } else if (id === "match") { open(s, ["pznew", id, 1]); const C = G.puzzle(s.pz).cards; for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) if (C[a][1] === C[b][1]) { open(s, ["pz", "flip", a]); open(s, ["pz", "flip", b]); } } else if (id === "words") { open(s, ["pznew", id, 1]); for (const w of G.puzzle(s.pz).words) { open(s, ["pz", "cell", w.from]); open(s, ["pz", "cell", w.to]); } } else { open(s, ["pznew", id, 1]); for (const q of G.puzzle(s.pz).qs) open(s, ["pz", "pick", q.choices.indexOf(q.right)]); } }
+      else { const c = G.madeCase(t.kind === "daily" ? "d" + s.day.date : "g" + s.lv); facts(c); solve(c, s); }
+    }
+    assert(s.day.done, "quest not finished " + JSON.stringify(s.day)); assert.strictEqual(s.quest.streak, i < 100 ? i + 1 : i - 100); open(s, ["home"]); open(s, ["quest"]);
+  }
+  assert.strictEqual(kinds.size, 12); assert.strictEqual(s.quest.total, N - 1);
+  // An old save, from version 0.2.0, still works.
+  const old = G.fixSave({ v: 1, cur: null, games: {}, solved: { clock: { stars: 2, level: "Standard" } } }); open(old, ["home"]); open(old, ["progress"]); assert.strictEqual(old.lv, 1);
 }
 if (!part) for (const k in G.PAGES) { if (!seen.has(k)) console.log("page not opened by the test: " + k); }
 console.log("OK " + part + ": " + pages + " pages opened, longest menu " + longest + " items");

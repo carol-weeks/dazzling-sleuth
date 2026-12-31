@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: the rules, and every page as data. The app around it only draws and speaks.
+// Dazzling Sleuth: the rules, and every page as data. The app around it only draws and speaks.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.1.0";
-var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof.";
+var VERSION = "0.3.1";
+var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, seven puzzle games, and a new quest every day.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",
   Standard: "You work alone, and ask for a hint when you want one",
@@ -16,15 +16,17 @@ var VERBOSITY = { Short: "only what is new", Normal: "the usual amount", Full: "
 var OPT = { difficulty: "Standard", verbosity: "Normal" };
 function setOptions(s) { OPT.difficulty = DIFFICULTY[s.difficulty] ? s.difficulty : "Standard"; OPT.verbosity = VERBOSITY[s.verbosity] ? s.verbosity : "Normal"; }
 function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
-function caseOf(id) { return CASES.filter(function (c) { return c.id === id; })[0]; }
+function caseOf(id) { return CASES.filter(function (c) { return c.id === id; })[0] || madeCase(String(id)); }
+// The pages that belong to a case. The keys H, N and T work there.
+function isCasePage(id) { return /^(place|look|examine|talk|person|ask|go|hint|notebook|clues|clue|statements|words|statement|timeline|conclusions|conclusion|think|question|pick|link|accuse|verdict)$/.test(id); }
 var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
 // ---- The save -------------------------------------------------------------------------
-function newSave() { return { v: 1, cur: null, games: {}, solved: {} }; }
+function newSave() { return { v: 1, cur: null, games: {}, solved: {}, lv: 1, pl: {}, won: 0, pz: null, day: null, quest: { streak: 0, best: 0, total: 0, last: "" }, no: 0 }; }
 function newGame(c) { return { loc: c.start, clues: [], said: [], ded: [], been: [], wrong: 0, hints: 0, tries: 0, solved: false }; }
 function fixSave(s) {
   if (!s || typeof s !== "object" || s.v !== 1) return newSave();
-  s.games = s.games || {}; s.solved = s.solved || {};
+  var base = newSave(); for (var b in base) if (!(b in s)) s[b] = base[b];      // saves from older versions
   for (var id of Object.keys(s.games)) {
     var c = caseOf(id), g = s.games[id]; if (!c || !g) { delete s.games[id]; continue; }
     var f = newGame(c); for (var k in f) if (!(k in g)) g[k] = f[k];
@@ -90,7 +92,7 @@ function page(o) {
   return o;
 }
 var full = function () { return OPT.verbosity === "Full"; }, short = function () { return OPT.verbosity === "Short"; };
-var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 the music and the rain.";
+var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 all the background sound. J turns only the jazz on or off.";
 
 // ---- Picking a piece of proof: first clues, or the words of one person, then the piece itself.
 // job: ["q", question, answer, first piece] or ["a", who, how, why, piece, piece].
@@ -122,29 +124,38 @@ function pickPage(s, job, group) {
 
 var PAGES = {
   home: function (s, user, greet) {
-    var b = [];
+    var b = [], d = quest(s), left = d.tasks.filter(function (t) { return t.have < t.need; }).length;
     if (s.cur && !s.games[s.cur].solved) b.push(B("Continue: " + caseOf(s.cur).title, ["place"], caseLine(s, s.cur)));
-    b.push(B("Choose a case", ["cases"], plural(CASES.length, "case")));
-    b.push({ label: "Settings", act: "settings", desc: "Difficulty, voice, how much is said, and sounds" }, { label: "Sign in and save progress", act: "account" }, B("Help", ["help"]), { label: "Quit", act: "quit" });
-    return page({ id: "home", title: "Sona Detective Agency", ambience: "theme", lines: [greet, user ? "Detective " + user + ". " + plural(totalSolved(s), "case") + " solved." : plural(totalSolved(s), "case") + " solved."], buttons: b, picture: "office" });
+    b.push(B("Cases", ["cases"], "next is level " + s.lv), B("Puzzle games", ["games"], plural(GAMES.length, "game")), B("Daily quest", ["quest"], left ? left + " to do" : "done for today"), B("My progress", ["progress"]));
+    b.push({ label: "Settings", act: "settings", desc: "difficulty, voice and sounds" }, { label: "Sign in and save progress", act: "account" }, B("Help", ["help"]), { label: "Quit", act: "quit" });
+    return page({ id: "home", title: "Dazzling Sleuth", ambience: "theme", lines: [greet, user ? "Detective " + user + ". " + plural(totalSolved(s), "case") + " solved." : plural(totalSolved(s), "case") + " solved."], buttons: b, picture: "office" });
   },
   help: function (_s, first) {
     return page({ title: "Help", back: first ? null : ["home"], backAct: first ? "signin" : null, buttons: [first ? { label: "Go back", act: "signin" } : B("Go back", ["home"])], lines: [
       WELCOME, "In each place you can examine things and talk to people. Every clue and every statement goes into your notebook.",
       "People may lie. When you learn something new, go back and ask again: new topics appear.",
       "Think it over is where you link clues. Choose a question, choose your answer, and then two pieces that prove it. A right answer can open new questions and new places to look.",
-      "When you are sure, name the culprit. You say who, how and why, and you show three pieces of proof. You never have to guess.", KEYS] });
+      "When you are sure, name the culprit. You say who, how and why, and you show three pieces of proof. You never have to guess.",
+      "The cases never run out. Each level is a little harder than the one before, up to medium. From level " + TOP_LEVEL + " on, the cases are always new, but they do not get harder.",
+      "There are also seven puzzle games, with levels that never run out, and a daily quest. In a game with a grid, all four arrow keys move, and Enter chooses. F5 or R repeats the last message.", KEYS] });
   },
   cases: function (s) {
-    return page({ title: "Choose a case", ambience: "theme", lines: [], back: ["home"], buttons: CASES.map(function (c) { return B(c.title, ["case", c.id], caseLine(s, c.id)); }).concat([B("Go back", ["home"])]) });
+    var id = "g" + s.lv, d = "d" + today();
+    return page({ title: "Cases", ambience: "theme", lines: [], back: ["home"], buttons: [B("Next case. " + caseOf(id).title, ["case", id], "this level is " + caseRules(s.lv).word), B("Case of the day", ["case", d], caseLine(s, d)), B("The Silent Clock", ["case", "clock"], "the first case. " + caseLine(s, "clock")),
+      s.lv > 1 ? B("Play an earlier level again", ["levels", Math.max(1, s.lv - 6)]) : null, B("Go back", ["home"])] });
   },
+  levels: function (s, from) {
+    var b = []; for (var n = Math.min(from + 5, s.lv - 1); n >= from; n--) b.push(B(caseOf("g" + n).title, ["case", "g" + n], caseLine(s, "g" + n)));
+    return page({ title: "Earlier levels", lines: [], back: ["cases"], buttons: b.concat([from > 1 ? B("Older levels", ["levels", Math.max(1, from - 6)]) : null, from + 6 < s.lv ? B("Newer levels", ["levels", from + 6]) : null, B("Go back", ["cases"])]) });
+  },
+  skip: function (s) { s.lv++; return PAGES["case"](s, "g" + s.lv); },
   "case": function (s, id) {
     var c = caseOf(id), g = s.games[id], going = g && !g.solved;
-    return page({ title: c.title, lines: [c.about, caseLine(s, id)], back: ["cases"], buttons: [going ? B("Continue this case", ["resume", id]) : null, going ? B("Start this case again", ["sure", id], "Your notebook for it will be cleared") : B(g ? "Play this case again" : "Start this case", ["begin", id]), B("Go back", ["cases"])] });
+    return page({ title: c.title, lines: [c.about, caseLine(s, id)], back: ["cases"], buttons: [going ? B("Continue this case", ["resume", id]) : null, going ? B("Start this case again", ["sure", id], "your notebook for it will be cleared") : B(g || s.solved[id] ? "Play this case again" : "Start this case", ["begin", id]), c.level === s.lv && id[0] === "g" ? B("Skip this level", ["skip"], "go on to level " + (s.lv + 1)) : null, B("Go back", ["cases"])] });
   },
   sure: function (_s, id) { return page({ title: "Start again?", lines: ["The notebook for this case will be cleared."], back: ["case", id], buttons: [B("No, keep my notebook", ["case", id]), B("Yes, start again", ["begin", id])] }); },
   begin: function (s, id) {
-    var c = caseOf(id); s.cur = id; s.games[id] = newGame(c);
+    var c = caseOf(id); Object.keys(s.games).forEach(function (x) { if (s.games[x].solved) delete s.games[x]; }); s.cur = id; s.games[id] = newGame(c);
     return page({ title: c.title, lines: [c.intro], buttons: [B("Begin", ["place"])], back: ["home"], sound: "door", ambience: "rain", picture: "house" });
   },
   resume: function (s, id) { s.cur = id; return PAGES.place(s); },
@@ -155,7 +166,7 @@ var PAGES = {
     var here = P.people.map(function (p) { return c.people[p].name; }), left = P.things.filter(function (t) { return thingNew(c, g, t); }).length;
     var who = here.length ? "Here: " + here.join(" and ") + "." : "", nx = guide(c, g);
     var tell = fresh || full() || (moved && !short());
-    return page({ id: "place", title: P.name, lines: [P.text, who, nx], ambience: P.ambience, sound: moved ? "steps" : "", sayWait: moved ? 1500 : 0, picture: g.loc, back: ["leave"],
+    return page({ id: "place", title: P.name, lines: [P.text, who, nx], ambience: P.ambience, sound: moved ? "steps" : "", sayWait: moved ? 1500 : 0, picture: P.picture || g.loc, back: ["leave"],
       say: [[N, P.name + "."], [N, tell ? P.text : ""], [N, tell ? who : ""], [N, nx], [N, full() ? "Press W to hear where you are, H for what to do next, and N for the notebook." : ""]],
       buttons: [
         B("Examine something", ["look"], OPT.difficulty === "Open" ? plural(P.things.length, "thing") : left ? left + " not examined" : "all examined"),
@@ -167,32 +178,32 @@ var PAGES = {
   leave: function (s) { return PAGES.home(s, null, "Your case is saved. You can go on at any time."); },
   look: function (s) {
     var k = cur(s), P = k.c.places[k.g.loc];
-    return page({ title: "Examine what?", lines: [], back: ["place"], picture: k.g.loc, buttons: P.things.map(function (t) { return B(k.c.things[t].name, ["examine", t], OPT.difficulty === "Open" ? "" : thingNew(k.c, k.g, t) ? "new" : "examined"); }).concat([B("Go back", ["place"])]) });
+    return page({ title: "Examine what?", lines: [], back: ["place"], picture: P.picture || k.g.loc, buttons: P.things.map(function (t) { return B(k.c.things[t].name, ["examine", t], OPT.difficulty === "Open" ? "" : thingNew(k.c, k.g, t) ? "new" : "examined"); }).concat([B("Go back", ["place"])]) });
   },
   examine: function (s, t) {
     var k = cur(s), c = k.c, g = k.g, T = c.things[t], fresh = [], texts = [];
-    thingFinds(c, g, t).forEach(function (f) { var C = c.clues[f.clue]; if (!knows(g, f.clue)) { g.clues.push(f.clue); fresh.push(C.name); texts.push(C.text); } });
+    thingFinds(c, g, t).forEach(function (f) { var C = c.clues[f.clue]; if (!knows(g, f.clue)) { g.clues.push(f.clue); bump(s, "clue"); fresh.push(C.name); texts.push(C.text); } });
     // Looking again: read all of it again.
     if (!fresh.length) texts = thingFinds(c, g, t).map(function (f) { return c.clues[f.clue].text; });
     var note = fresh.length ? "New clue in your notebook: " + fresh.join(", ") + "." : "", nx = guide(c, g);
-    return page({ title: T.name, lines: texts.concat([note, nx]), back: ["look"], sound: T.sound || (fresh.length ? "find" : ""), sayWait: T.sound ? 2100 : fresh.length ? 700 : 0, picture: g.loc,
+    return page({ title: T.name, lines: texts.concat([note, nx]), back: ["look"], sound: T.sound || (fresh.length ? "find" : ""), sayWait: T.sound ? 2100 : fresh.length ? 700 : 0, picture: c.places[g.loc].picture || g.loc,
       buttons: [B("Examine something else", ["look"]), B("Go back to the " + c.places[g.loc].name, ["place"])] });
   },
   talk: function (s) {
     var k = cur(s), c = k.c, P = c.places[k.g.loc];
-    return page({ title: "Talk to whom?", lines: [], back: ["place"], picture: k.g.loc, buttons: P.people.map(function (p) { var n = topicsOf(c, k.g, p).filter(function (t) { return !knows(k.g, t.id); }).length; return B(c.people[p].name, ["person", p], OPT.difficulty === "Open" ? "" : n ? plural(n, "new topic") : "nothing new"); }).concat([B("Go back", ["place"])]) });
+    return page({ title: "Talk to whom?", lines: [], back: ["place"], picture: P.picture || k.g.loc, buttons: P.people.map(function (p) { var n = topicsOf(c, k.g, p).filter(function (t) { return !knows(k.g, t.id); }).length; return B(c.people[p].name, ["person", p], OPT.difficulty === "Open" ? "" : n ? plural(n, "new topic") : "nothing new"); }).concat([B("Go back", ["place"])]) });
   },
   person: function (s, p, brief) {
     var k = cur(s), c = k.c, g = k.g, P = c.people[p];
-    return page({ title: P.name, lines: [P.about], back: ["talk"], sound: brief ? "" : "cue_" + p, sayWait: brief ? 0 : 900, picture: p, say: [[N, brief || short() ? P.name + "." : P.about], [N, "Ask about what?"]],
+    return page({ title: P.name, lines: [P.about], back: ["talk"], sound: brief ? "" : "cue_" + P.who, sayWait: brief ? 0 : 900, picture: P.who, say: [[N, brief || short() ? P.name + "." : P.about], [N, "Ask about what?"]],
       buttons: topicsOf(c, g, p).map(function (t) { return B(t.name, ["ask", p, t.id], OPT.difficulty === "Open" ? "" : knows(g, t.id) ? "asked" : "new"); }).concat([B("Go back", ["talk"])]) });
   },
   ask: function (s, p, t) {
     var k = cur(s), c = k.c, g = k.g, P = c.people[p], T = topicOf(c, t), fresh = !knows(g, t), before = topicsOf(c, g, p).length;
-    if (fresh) g.said.push(t);
+    if (fresh) { g.said.push(t); bump(s, "ask"); }
     var more = topicsOf(c, g, p).length > before ? "There is a new topic to ask " + P.name + " about." : "", old = T.replaces && fresh && g.said.indexOf(T.replaces) >= 0 ? P.name + " has changed the story you heard before." : "", nx = guide(c, g);
-    return page({ title: P.name + ": " + T.name, lines: ["“" + c.statements[t] + "”", fresh ? "Written in your notebook." : "", old, more, nx], back: ["person", p, 1], picture: p,
-      say: [[p, c.statements[t]], [N, fresh && full() ? "Written in your notebook." : ""], [N, old], [N, more], [N, nx]],
+    return page({ title: P.name + ": " + T.name, lines: ["“" + c.statements[t] + "”", fresh ? "Written in your notebook." : "", old, more, nx], back: ["person", p, 1], picture: P.who,
+      say: [[P.who, c.statements[t]], [N, fresh && full() ? "Written in your notebook." : ""], [N, old], [N, more], [N, nx]],
       buttons: [B("Ask " + P.name + " something else", ["person", p, 1]), B("Go back to the " + c.places[g.loc].name, ["place"])] });
   },
   go: function (s) {
@@ -226,7 +237,7 @@ var PAGES = {
   },
   statement: function (s, x) {
     var k = cur(s), c = k.c, p = speakerOf(c, x), end = takenBack(c, k.g, x) ? c.people[p].name + " took this back later." : "";
-    return page({ title: c.people[p].name + ": " + topicOf(c, x).name, lines: ["“" + c.statements[x] + "”", end], say: [[p, c.statements[x]], [N, end]], back: ["words", p], picture: p, buttons: [B("Go back", ["words", p])] });
+    return page({ title: c.people[p].name + ": " + topicOf(c, x).name, lines: ["“" + c.statements[x] + "”", end], say: [[c.people[p].who, c.statements[x]], [N, end]], back: ["words", p], picture: c.people[p].who, buttons: [B("Go back", ["words", p])] });
   },
   timeline: function (s) {
     var k = cur(s);
@@ -249,7 +260,7 @@ var PAGES = {
     var k = cur(s), c = k.c, g = k.g, q = c.questions.filter(function (x) { return x.id === job[1]; })[0], a = job[3], b = job[4], back = ["think"];
     if (g.ded.indexOf(q.id) >= 0) return PAGES.conclusion(s, q.id);
     if (job[2] === q.right && proves(q, a, b)) {
-      g.ded.push(q.id); var nx = guide(c, g);
+      g.ded.push(q.id); bump(s, "link"); var nx = guide(c, g);
       return page({ title: "That fits!", lines: [q.text, q.opens, nx], back: back, sound: "link", sayWait: 1000, picture: "notebook", buttons: [B("Think about another question", ["think"]), B("Go back to the " + c.places[g.loc].name, ["place"])] });
     }
     g.wrong++;
@@ -268,7 +279,7 @@ var PAGES = {
     else if (how === undefined) { title = A.how.ask; back = ["accuse"]; opts = A.how.answers.map(function (a, i) { return B(a, ["accuse", who, i]); }); }
     else { title = A.why.ask; back = ["accuse", who]; opts = A.why.answers.map(function (a, i) { return B(a, ["pick", ["a", who, how, i]]); }); }
     var q = openQuestions(c, k.g).length;
-    return page({ title: title, lines: [who === undefined && q && OPT.difficulty !== "Open" ? "You still have " + plural(q, "open question") + ". You can name the culprit now, or think some more first." : ""], back: back, picture: who || "notebook", buttons: opts.concat([B(who === undefined ? "Not yet, go back" : "Go back", back)]) });
+    return page({ title: title, lines: [who === undefined && q && OPT.difficulty !== "Open" ? "You still have " + plural(q, "open question") + ". You can name the culprit now, or think some more first." : ""], back: back, picture: who ? c.people[who].who : "notebook", buttons: opts.concat([B(who === undefined ? "Not yet, go back" : "Go back", back)]) });
   },
   verdict: function (s, job) {
     var k = cur(s), c = k.c, g = k.g, A = c.accuse, who = job[1], name = c.people[who].name;
@@ -280,16 +291,16 @@ var PAGES = {
     }
     g.tries++;
     var text;
-    if (who !== A.who) { var I = A.innocent[who]; text = OPT.difficulty !== "Open" && met(g, I.needs) ? I.text : "You accuse " + name + ", but your proof does not hold together. Mrs. Finch asks you to look again."; }
+    if (who !== A.who) { var I = A.innocent[who]; text = OPT.difficulty !== "Open" && met(g, I.needs) ? I.text : "You accuse " + name + ", but your proof does not hold together. " + c.people[c.owner].name + " asks you to look again."; }
     else text = OPT.difficulty === "Open" ? "Your reasoning does not hold together yet." : OPT.difficulty === "Guided" ? "You are close. This part is wrong: " + bad.join(", and ") + "." : "You are close, but " + (bad.length === 1 ? "one part" : bad.length + " parts") + " of your reasoning " + (bad.length === 1 ? "is" : "are") + " wrong.";
-    return page({ title: "Not proven", lines: [text, "Nothing is lost. Go on with the case, and try again when you are ready."], say: [[N, text], [N, short() ? "" : "Nothing is lost. Go on with the case, and try again when you are ready."]], back: ["place"], sound: "wrong", sayWait: 500, picture: who, buttons: [B("Go on with the case", ["place"]), B("Read the notebook", ["notebook"]), B("Name the culprit again", againTo)] });
+    return page({ title: "Not proven", lines: [text, "Nothing is lost. Go on with the case, and try again when you are ready."], say: [[N, text], [N, short() ? "" : "Nothing is lost. Go on with the case, and try again when you are ready."]], back: ["place"], sound: "wrong", sayWait: 500, picture: c.people[who].who, buttons: [B("Go on with the case", ["place"]), B("Read the notebook", ["notebook"]), B("Name the culprit again", againTo)] });
   },
   solved: function (s, now) {
     var k = cur(s), c = k.c, g = k.g, A = c.accuse, r = now ? rate(g) : s.solved[c.id].stars;
-    if (now) { g.solved = true; var old = s.solved[c.id]; if (!old || old.stars < r) s.solved[c.id] = { stars: r, level: OPT.difficulty }; }
+    if (now && !g.solved) { g.solved = true; var old = s.solved[c.id]; if (!old || old.stars < r) s.solved[c.id] = { stars: r, level: OPT.difficulty }; if (c.level && c.id[0] === "g") s.lv = Math.max(s.lv, c.level + 1); bump(s, "solve"); if (c.id === "d" + today()) bump(s, "daily"); }
     var tell = "Case solved! " + ["", "You are a Detective: 1 star of 3.", "You are a Fine Detective: 2 stars of 3.", "You are a Master Detective: 3 stars of 3."][r];
     var count = "Wrong links: " + g.wrong + ". Wrong accusations: " + g.tries + ". Hints: " + g.hints + ".";
-    return page({ title: "Case solved!", lines: [A.confession, "“" + A.confessionWords + "”", A.ending, tell, count], say: [[N, A.confession], [A.who, A.confessionWords], [N, A.ending], [N, tell], [N, count]], sound: "solved", sayWait: 3200, ambience: "theme", back: ["home"], picture: "clockroom", buttons: [B("Go to the main menu", ["home"]), B("Read this again", ["solved"])] });
+    return page({ title: "Case solved!", lines: [A.confession, "“" + A.confessionWords + "”", A.ending, tell, count], say: [[N, A.confession], [c.people[A.who].who, A.confessionWords], [N, A.ending], [N, tell], [N, count]], sound: "solved", sayWait: 3200, ambience: "theme", back: ["home"], picture: "office", buttons: [B("Next case: level " + s.lv, ["case", "g" + s.lv]), B("Go to the main menu", ["home"]), B("Read this again", ["solved"])] });
   }
 };
 function rate(g) { var bad = g.wrong + 2 * g.tries + g.hints; return bad <= 2 ? 3 : bad <= 7 ? 2 : 1; }
@@ -299,7 +310,7 @@ function caseLine(s, id) {
 }
 // The answer to the W key, from any page.
 function whereAmI(s, title, pageId) {
-  if (!s.cur || /^(home|cases|case|sure|help|settings|account|signin)/.test(pageId)) return "You are on this page: " + title + ".";
+  if (!s.cur || !isCasePage(pageId)) return "You are on this page: " + title + ".";
   var k = cur(s), c = k.c, g = k.g, P = c.places[g.loc], who = P.people.map(function (p) { return c.people[p].name; });
   return "You are in the " + P.name + (pageId === "place" ? "" : ", on this page: " + title) + ". " + (who.length ? "Here: " + who.join(" and ") + ". " : "Nobody else is here. ") + "You have " + plural(g.clues.length, "clue") + ", " + plural(g.said.length, "statement") + " and " + plural(g.ded.length, "conclusion") + ".";
 }

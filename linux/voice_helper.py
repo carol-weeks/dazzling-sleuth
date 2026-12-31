@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Sona Detective Agency: the voices on Linux.
+# Dazzling Sleuth: the voices on Linux.
 # Copyright (C) 2026 Carol and Josh (jhdrummer3).
 #
 # Four Piper voices, on this computer, no internet: Kristin, Joe, Alba and Northern English Male.
@@ -30,6 +30,9 @@ WHO = {
     "kristin": ("kristin", 0.95, 1.0, "en-us+f3"), "joe": ("joe", 1.02, 1.0, "en-us+m3"),      # the two storytellers
     "finch": ("kristin", 1.06, 0.86, "en-gb+f4"), "rosalind": ("alba", 0.98, 1.05, "en-gb-scotland+f2"),
     "walter": ("joe", 1.08, 0.88, "en-gb+m7"), "oliver": ("northern", 1.0, 1.0, "en-gb-x-gbclan+m1"),
+    # The people of the made cases: four women and four men.
+    "w1": ("kristin", 1.06, 0.86, "en-gb+f4"), "w2": ("alba", 0.98, 1.05, "en-gb-scotland+f2"), "w3": ("alba", 1.05, 0.88, "en-gb-scotland+f4"), "w4": ("kristin", 0.95, 1.13, "en-us+f1"),
+    "m1": ("joe", 1.08, 0.88, "en-gb+m7"), "m2": ("northern", 1.0, 1.0, "en-gb-x-gbclan+m1"), "m3": ("northern", 1.06, 0.87, "en-gb-x-gbclan+m7"), "m4": ("joe", 1.0, 1.12, "en-us+m1"),
 }
 SMALL = 60      # short lines ("Middle.") are kept ready, up to 400 of them
 KEEP = 400      # sound files kept in the folder: more than the longest page needs
@@ -115,7 +118,7 @@ def main():
     if sys.argv[1] == "--check":
         engine = Piper(sys.argv[2:6])
         for who in WHO:
-            assert len(engine.make(who, 100, "Hello! Welcome to Sona Detective Agency.")) > 30000, who
+            assert len(engine.make(who, 100, "Hello! Welcome to Dazzling Sleuth.")) > 30000, who
         print("voices ok")
         return
     folder = sys.argv[1]
