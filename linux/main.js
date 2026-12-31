@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Dazzling Sleuth for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // The case, the rules, the sounds and the pictures are in ../www; this file draws and speaks them.
 imports.gi.versions.Gtk = "3.0";
 imports.gi.versions.Gdk = "3.0";
@@ -10,23 +10,25 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const APP_ID = "org.sona.DetectiveAgency";
-const NAME = "Sona Detective Agency";
+const APP_ID = "org.sona.DazzlingSleuth";
+const NAME = "Dazzling Sleuth";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
-const WWW = GLib.getenv("SONA_DETECTIVE_AGENCY_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
-const SILENT = !!GLib.getenv("SONA_DETECTIVE_AGENCY_SILENT");   // tests: no speech, no sound
-const FAKE_SINK = !!GLib.getenv("SONA_DETECTIVE_AGENCY_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
+const WWW = GLib.getenv("DAZZLING_SLEUTH_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
+const SILENT = !!GLib.getenv("DAZZLING_SLEUTH_SILENT");   // tests: no speech, no sound
+const FAKE_SINK = !!GLib.getenv("DAZZLING_SLEUTH_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const FILES = ["case1.js", "casemaker.js", "detective.js", "puzzles.js", "sounds.js", "voice.js", "draw.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice })");
 
 // ---- Settings and players ---------------------------------------------------------------
-const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-detective-agency"]);
+const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "dazzling-sleuth"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
 const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, sounds: true, effectsVolume: 90, music: true, musicVolume: 35, jazz: true, jazzVolume: 20,
   difficulty: "Standard", verbosity: "Normal", pictures: true, large: false, contrast: false };
-function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
+// Players saved under the first name of the game (Sona Detective Agency) come along.
+const OLD_PROFILES = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-detective-agency", "profiles.json"]);
+function loadStore() { try { const st = JSON.parse(readText(GLib.file_test(PROFILES, GLib.FileTest.EXISTS) ? PROFILES : OLD_PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
 function hashPin(pin, salt) { return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, salt + ":" + pin, -1); }
 function screenReaderRunning() { try { const [, out] = GLib.spawn_command_line_sync("pgrep -f -i -c /linda-|orca"); return parseInt(new TextDecoder().decode(out), 10) > 0; } catch (e) { return false; } }
@@ -50,7 +52,7 @@ class Speaker {
     this.settings = settings; this.id = 0; this.queue = []; this.now = null; this.said = []; this.failed = 0; this.kind = "";
     if ((SILENT && !FAKE_SINK) || !Gst) return;
     try {
-      this.dir = GLib.dir_make_tmp("sona-detective-agency-XXXXXX");
+      this.dir = GLib.dir_make_tmp("dazzling-sleuth-XXXXXX");
       let argv = ["python3", GLib.build_filenamev([HERE, "voice_helper.py"]), this.dir];
       try { const c = {}; readText(GLib.build_filenamev([HERE, "natural_voices.cfg"])).split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) c[l.slice(0, i)] = l.slice(i + 1); }); if (c.helper) argv = [c.helper, this.dir, c.kristin, c.joe, c.alba, c.northern]; } catch (e) { /* no Piper here: eSpeak talks */ }
       this.proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
@@ -82,7 +84,7 @@ class Speaker {
 class Audio {
   constructor(settings) {
     this.settings = settings; this.players = []; this.count = 0; this.musicBin = null; this.song = null; this.wait = 0;
-    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "sona-detective-agency", "sounds-" + NS.VERSION]);
+    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "dazzling-sleuth", "sounds-" + NS.VERSION]);
     this.ok = Gst !== null && Gst.ElementFactory.find("playbin") !== null;
     if (this.ok) { if (SILENT) this.ok = false; try { this.maker = Gio.Subprocess.new(["gjs", GLib.build_filenamev([HERE, "makesounds.js"]), this.dir, WWW], Gio.SubprocessFlags.NONE); } catch (e) { this.maker = null; } }
   }
@@ -500,7 +502,7 @@ let main = null;
 app.connect("activate", () => {
   if (main) { main.win.present(); return; }
   main = new Win(app);
-  if (GLib.getenv("SONA_DETECTIVE_AGENCY_VOICETEST")) voiceTest(main);
-  if (GLib.getenv("SONA_DETECTIVE_AGENCY_SELFTEST")) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { selfTest(main); return false; });
+  if (GLib.getenv("DAZZLING_SLEUTH_VOICETEST")) voiceTest(main);
+  if (GLib.getenv("DAZZLING_SLEUTH_SELFTEST")) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { selfTest(main); return false; });
 });
 app.run([System.programInvocationName].concat(ARGV));

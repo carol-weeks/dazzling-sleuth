@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: the voices. SDAVoice.split cuts text into short pieces and writes it the way
+// Dazzling Sleuth: the voices. SDAVoice.split cuts text into short pieces and writes it the way
 // people say it; the Linux app uses it too. On Windows and Android the app around this page makes each
 // piece with Piper (AppNative.make), and they are played here one after another. In a plain web
 // browser the voice of the device talks instead.

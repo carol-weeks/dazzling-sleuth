@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: the rules, and every page as data. The app around it only draws and speaks.
+// Dazzling Sleuth: the rules, and every page as data. The app around it only draws and speaks.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.3.0";
+var VERSION = "0.3.1";
 var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, seven puzzle games, and a new quest every day.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",
@@ -128,7 +128,7 @@ var PAGES = {
     if (s.cur && !s.games[s.cur].solved) b.push(B("Continue: " + caseOf(s.cur).title, ["place"], caseLine(s, s.cur)));
     b.push(B("Cases", ["cases"], "next is level " + s.lv), B("Puzzle games", ["games"], plural(GAMES.length, "game")), B("Daily quest", ["quest"], left ? left + " to do" : "done for today"), B("My progress", ["progress"]));
     b.push({ label: "Settings", act: "settings", desc: "difficulty, voice and sounds" }, { label: "Sign in and save progress", act: "account" }, B("Help", ["help"]), { label: "Quit", act: "quit" });
-    return page({ id: "home", title: "Sona Detective Agency", ambience: "theme", lines: [greet, user ? "Detective " + user + ". " + plural(totalSolved(s), "case") + " solved." : plural(totalSolved(s), "case") + " solved."], buttons: b, picture: "office" });
+    return page({ id: "home", title: "Dazzling Sleuth", ambience: "theme", lines: [greet, user ? "Detective " + user + ". " + plural(totalSolved(s), "case") + " solved." : plural(totalSolved(s), "case") + " solved."], buttons: b, picture: "office" });
   },
   help: function (_s, first) {
     return page({ title: "Help", back: first ? null : ["home"], backAct: first ? "signin" : null, buttons: [first ? { label: "Go back", act: "signin" } : B("Go back", ["home"])], lines: [

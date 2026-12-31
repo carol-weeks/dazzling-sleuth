@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency, case 1: The Silent Clock. An original story.
+// Dazzling Sleuth, case 1: The Silent Clock. An original story.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // A case is only data; detective.js holds the rules. "needs" lists what must be in the notebook

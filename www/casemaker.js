@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: writes a new case for every level, without end. The same level is always the same case.
+// Dazzling Sleuth: writes a new case for every level, without end. The same level is always the same case.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // The logic of every case: the thing was taken at one moment. A record covers that moment for every

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Sona Detective Agency. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+# Dazzling Sleuth. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 { lib, stdenv, gjs, gtk3, gobject-introspection, wrapGAppsHook3, gst_all_1, at-spi2-core
 , gsettings-desktop-schemas, python3, espeak-ng, procps, nodejs, fetchurl, piper-tts, fluidsynth, soundfont-fluid }:
 
@@ -17,8 +17,8 @@ let
   northern = fetchurl { url = "${british}/northern_english_male/medium/en_GB-northern_english_male-medium.onnx"; hash = "sha256-QRmdVXdsFCwVHgGM93vqgMpfAbe4NPgc14HfW3Ub8vs="; };
   northernConfig = fetchurl { url = "${british}/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json"; hash = "sha256-AVnUgWCSOOR+MRFEltAEuG17SdH5WoGt+25f91jZkBM="; };
 in stdenv.mkDerivation {
-  pname = "sona-detective-agency";
-  version = "0.3.0";
+  pname = "dazzling-sleuth";
+  version = "0.3.1";
   # The Windows and Android build folders are large and not needed here.
   src = lib.cleanSourceWith {
     src = lib.cleanSource ./.;
@@ -29,22 +29,22 @@ in stdenv.mkDerivation {
   dontBuild = true;
   installPhase = ''
     runHook preInstall
-    d=$out/share/sona-detective-agency
+    d=$out/share/dazzling-sleuth
     mkdir -p $d/www $d/linux $d/voices $out/bin $out/libexec
     cp www/case1.js www/casemaker.js www/detective.js www/puzzles.js www/sounds.js www/voice.js www/draw.js $d/www/
     cp linux/main.js linux/makesounds.js linux/voice_helper.py $d/linux/
     python3 linux/make_jazz.py ${soundfont-fluid}/share/soundfonts/FluidR3_GM2-2.sf2 $d/linux/jazz.wav
     cp LICENSE VOICES.md $d/
-    cat > $out/bin/sona-detective-agency <<SH
+    cat > $out/bin/dazzling-sleuth <<SH
     #!${stdenv.shell}
     exec ${gjs}/bin/gjs $d/linux/main.js "\$@"
     SH
-    chmod +x $out/bin/sona-detective-agency
-    install -Dm644 data/org.sona.DetectiveAgency.desktop $out/share/applications/org.sona.DetectiveAgency.desktop
-    install -Dm644 data/org.sona.DetectiveAgency.svg $out/share/icons/hicolor/scalable/apps/org.sona.DetectiveAgency.svg
+    chmod +x $out/bin/dazzling-sleuth
+    install -Dm644 data/org.sona.DazzlingSleuth.desktop $out/share/applications/org.sona.DazzlingSleuth.desktop
+    install -Dm644 data/org.sona.DazzlingSleuth.svg $out/share/icons/hicolor/scalable/apps/org.sona.DazzlingSleuth.svg
     # The voice helper runs with Piper's own Python and libraries
     # (the first three lines of Piper's program set them up).
-    v=$out/libexec/sona-detective-agency-voices
+    v=$out/libexec/dazzling-sleuth-voices
     head -n 3 ${piper-tts}/bin/.piper-wrapped > $v
     grep -q site.addsitedir $v || { echo "Piper's program changed: update package.nix"; exit 1; }
     cat linux/voice_helper.py >> $v
@@ -65,12 +65,12 @@ in stdenv.mkDerivation {
   # Every voice really speaks.
   doInstallCheck = true;
   installCheckPhase = ''
-    $out/libexec/sona-detective-agency-voices --check $out/share/sona-detective-agency/voices/{kristin,joe,alba,northern}.onnx
+    $out/libexec/dazzling-sleuth-voices --check $out/share/dazzling-sleuth/voices/{kristin,joe,alba,northern}.onnx
   '';
   meta = {
-    description = "Sona Detective Agency: solve mysteries by logic, for blind and sighted people";
+    description = "Dazzling Sleuth: solve mysteries by logic, for blind and sighted people";
     license = lib.licenses.agpl3Plus;
-    mainProgram = "sona-detective-agency";
+    mainProgram = "dazzling-sleuth";
     platforms = lib.platforms.linux;
   };
 }

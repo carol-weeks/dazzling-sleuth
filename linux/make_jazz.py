@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Sona Detective Agency: the soft jazz. An original tune, written here as MIDI and played by FluidSynth.
+# Dazzling Sleuth: the soft jazz. An original tune, written here as MIDI and played by FluidSynth.
 # Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Usage: make_jazz.py SOUNDFONT OUT.wav      (24-bit, 48,000 Hz, stereo; it loops without a gap)
 import array, math, os, random, struct, subprocess, sys, tempfile, wave

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Sona Detective Agency: the voices on Linux.
+# Dazzling Sleuth: the voices on Linux.
 # Copyright (C) 2026 Carol and Josh (jhdrummer3).
 #
 # Four Piper voices, on this computer, no internet: Kristin, Joe, Alba and Northern English Male.
@@ -118,7 +118,7 @@ def main():
     if sys.argv[1] == "--check":
         engine = Piper(sys.argv[2:6])
         for who in WHO:
-            assert len(engine.make(who, 100, "Hello! Welcome to Sona Detective Agency.")) > 30000, who
+            assert len(engine.make(who, 100, "Hello! Welcome to Dazzling Sleuth.")) > 30000, who
         print("voices ok")
         return
     folder = sys.argv[1]

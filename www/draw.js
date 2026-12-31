@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: simple pictures of the places and people, for players who can see them.
+// Dazzling Sleuth: simple pictures of the places and people, for players who can see them.
 // Everything in them is also told in words. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
 var drawScene = (function () {

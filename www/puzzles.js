@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Sona Detective Agency: seven puzzle games with levels without end, the daily quest, and the progress page.
+// Dazzling Sleuth: seven puzzle games with levels without end, the daily quest, and the progress page.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // Every puzzle is made from its game, its level and a number, so a saved puzzle is only that and the moves.
