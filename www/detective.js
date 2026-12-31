@@ -5,7 +5,7 @@
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.5.0";
+var VERSION = "0.6.0";
 var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, eight puzzle games, and a new quest every day.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",
@@ -22,7 +22,7 @@ function isCasePage(id) { return /^(place|look|examine|talk|person|ask|go|hint|n
 var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
 // ---- The save -------------------------------------------------------------------------
-function newSave() { return { v: 1, cur: null, games: {}, solved: {}, lv: 1, pl: {}, won: 0, pz: null, day: null, quest: { streak: 0, best: 0, total: 0, last: "" }, no: 0, tv: [], read: [] }; }
+function newSave() { return { v: 1, cur: null, games: {}, solved: {}, lv: 1, pl: {}, won: 0, pz: null, day: null, quest: { streak: 0, best: 0, total: 0, last: "" }, no: 0, tv: [], read: [], marks: {}, heard: [], tale: null }; }
 function newGame(c) { return { loc: c.start, clues: [], said: [], ded: [], been: [], wrong: 0, hints: 0, tries: 0, solved: false }; }
 function fixSave(s) {
   if (!s || typeof s !== "object" || s.v !== 1) return newSave();
@@ -92,7 +92,7 @@ function page(o) {
   return o;
 }
 var full = function () { return OPT.verbosity === "Full"; }, short = function () { return OPT.verbosity === "Short"; };
-var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away, and 0 chooses the tenth. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 all the background sound. J turns only the jazz on or off.";
+var KEYS = "Up and Down move through a menu, and it goes around at the ends. Enter chooses. A number, 1 to 9, chooses right away, and 0 chooses the tenth. Escape goes back. R repeats the last message. W tells you where you are. H tells you what to do next. N opens the notebook. T is think it over. V changes how much is said. The square bracket keys make the voice slower or faster. Control S saves, but the game also saves by itself after every step. F1 is help. F2 turns the voice on or off, F3 the sounds, and F4 all the background sound. J turns only the jazz on or off. P stops the voice for a moment, and P again goes on.";
 
 // ---- Picking a piece of proof: first clues, or the words of one person, then the piece itself.
 // job: ["q", question, answer, first piece] or ["a", who, how, why, piece, piece].
@@ -126,7 +126,7 @@ var PAGES = {
   home: function (s, user, greet) {
     var b = [], d = quest(s), left = d.tasks.filter(function (t) { return t.have < t.need; }).length;
     if (s.cur && !s.games[s.cur].solved) b.push(B("Continue: " + caseOf(s.cur).title, ["place"], caseLine(s, s.cur)));
-    b.push(B("Cases", ["cases"], "next is level " + s.lv), B("Puzzle games", ["games"], plural(GAMES.length, "game")), B("Daily quest", ["quest"], left ? left + " to do" : "done for today"), B("Famous detectives", ["famous"], "their history"), B("My progress", ["progress"]));
+    b.push(B("Cases", ["cases"], "next is level " + s.lv), B("Puzzle games", ["games"], plural(GAMES.length, "game")), B("Daily quest", ["quest"], left ? left + " to do" : "done for today"), B("Famous detectives", ["famous"], "and the Sherlock Holmes stories"), B("My progress", ["progress"]));
     b.push({ label: "Settings", act: "settings", desc: "difficulty, voice and sounds" }, { label: "Sign in and save progress", act: "account" }, B("Help", ["help"]), { label: "Quit", act: "quit" });
     return page({ id: "home", title: "Dazzling Sleuth", ambience: "theme", lines: [greet, user ? "Detective " + user + ". " + plural(totalSolved(s), "case") + " solved." : plural(totalSolved(s), "case") + " solved."], buttons: b, picture: "office" });
   },
@@ -137,7 +137,7 @@ var PAGES = {
       "Think it over is where you link clues. Choose a question, choose your answer, and then two pieces that prove it. A right answer can open new questions and new places to look.",
       "When you are sure, name the culprit. You say who, how and why, and you show three pieces of proof. You never have to guess.",
       "The cases never run out. Each level is a little harder than the one before, up to medium. From level " + TOP_LEVEL + " on, the cases are always new, but they do not get harder.",
-      "In Famous detectives you can read the history of Sherlock Holmes and many others, from stories and from real life.",
+      "In Famous detectives you can read the history of Sherlock Holmes and many others, from stories and from real life. There you will also find all 60 cases of Sherlock Holmes, the real stories, read aloud. The voice turns the pages, and your place is saved.",
       "There are also eight puzzle games, with levels that never run out, and a daily quest. In a game with a grid, all four arrow keys move, and Enter chooses. F5 or R repeats the last message.", KEYS] });
   },
   cases: function (s) {

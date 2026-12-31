@@ -17,9 +17,10 @@ const WWW = GLib.getenv("DAZZLING_SLEUTH_WWW") || GLib.build_filenamev([HERE, ".
 const SILENT = !!GLib.getenv("DAZZLING_SLEUTH_SILENT");   // tests: no speech, no sound
 const FAKE_SINK = !!GLib.getenv("DAZZLING_SLEUTH_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js", "sounds.js", "voice.js", "draw.js"];
+const FILES = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js", "sherlock.js", "sounds.js", "voice.js", "draw.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice })");
+  "\n;({ VERSION, CASES, DIFFICULTY, VERBOSITY, PAGES, WELCOME, newSave, fixSave, nextStep, setOptions, whereAmI, isCasePage, madeCase, puzzle, GAMES, quest, totalSolved, plural, drawScene, SK, SDAVoice, HOLMES, TALES, tale })");
+NS.HOLMES.load = id => readText(GLib.build_filenamev([WWW, "holmes", id + ".txt"]));
 
 // ---- Settings and players ---------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "dazzling-sleuth"]);
@@ -49,7 +50,7 @@ function fillSettings(s) {
 // The voices: voice_helper.py makes each piece with Piper, and one player plays them in order.
 class Speaker {
   constructor(settings) {
-    this.settings = settings; this.id = 0; this.queue = []; this.now = null; this.said = []; this.failed = 0; this.kind = "";
+    this.settings = settings; this.id = 0; this.queue = []; this.now = null; this.said = []; this.failed = 0; this.kind = ""; this.turnAt = 0; this.paused = false;
     if ((SILENT && !FAKE_SINK) || !Gst) return;
     try {
       this.dir = GLib.dir_make_tmp("dazzling-sleuth-XXXXXX");
@@ -59,7 +60,7 @@ class Speaker {
       this.pipe = this.proc.get_stdin_pipe(); this.lines = new Gio.DataInputStream({ base_stream: this.proc.get_stdout_pipe() }); this.listen();
       this.pb = Gst.ElementFactory.make("playbin", null); if (FAKE_SINK) this.pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
       this.bus = this.pb.get_bus(); this.bus.add_signal_watch();
-      this.bus.connect("message", (_b, m) => { if (m.type === Gst.MessageType.EOS || m.type === Gst.MessageType.ERROR) { if (m.type === Gst.MessageType.ERROR) this.failed++; this.pb.set_state(Gst.State.NULL); if (this.now) this.said.push(this.now.text); if (this.said.length > 200) this.said.shift(); this.now = null; this.next(); } });
+      this.bus.connect("message", (_b, m) => { if (m.type === Gst.MessageType.EOS || m.type === Gst.MessageType.ERROR) { if (m.type === Gst.MessageType.ERROR) this.failed++; this.pb.set_state(Gst.State.NULL); if (this.now) this.said.push(this.now.text); if (this.said.length > 200) this.said.shift(); const turn = this.now && this.now.id === this.turnAt && m.type === Gst.MessageType.EOS; this.now = null; if (turn) { this.turnAt = 0; this.onTurn(); } this.next(); } });
     } catch (e) { logError(e); this.pipe = null; }
   }
   listen() {
@@ -71,14 +72,16 @@ class Speaker {
     });
   }
   next() {
-    if (this.now || !this.queue.length || !this.queue[0].ready) return;
+    if (this.now || this.paused || !this.queue.length || !this.queue[0].ready) return;
     const q = this.queue.shift(); if (!q.path) { this.failed++; this.next(); return; }
     this.now = q; this.pb.set_property("uri", GLib.filename_to_uri(q.path, null)); this.pb.set_state(Gst.State.PLAYING);
   }
   send(o) { if (!this.pipe) return; try { this.pipe.write_all(new TextEncoder().encode(JSON.stringify(o) + "\n"), null); } catch (e) { this.pipe = null; } }
   // rate: 165 is normal.
   say(text, urgent, rate, who) { if (!this.pipe) return; if (urgent) this.stop(); for (const t of NS.SDAVoice.split(text)) { const q = { id: ++this.id, text: t }; this.queue.push(q); this.send({ id: q.id, who: !who || who === "narrator" ? this.settings().voice : who, speed: Math.round((rate || 165) / 1.65), text: t }); } }
-  stop() { if (!this.pipe) return; this.queue = []; this.now = null; this.pb.set_state(Gst.State.NULL); this.send({ drop: this.id }); }
+  busy() { return !!(this.now || this.queue.length); }
+  pause() { this.paused = !this.paused; if (this.now) this.pb.set_state(this.paused ? Gst.State.PAUSED : Gst.State.PLAYING); else this.next(); }
+  stop() { if (!this.pipe) return; this.turnAt = 0; this.paused = false; this.queue = []; this.now = null; this.pb.set_state(Gst.State.NULL); this.send({ drop: this.id }); }
   close() { this.stop(); this.closed = true; if (this.bus) this.bus.remove_signal_watch(); if (this.pipe) try { this.pipe.close(null); } catch (e) { /* gone */ } }
 }
 class Audio {
@@ -171,7 +174,7 @@ class Win {
   constructor(app) {
     this.store = loadStore(); this.user = null; this.signedIn = false; this.guestSave = NS.newSave();
     this.settings = fillSettings({});
-    this.speaker = new Speaker(() => this.settings); this.audio = new Audio(this.settings);
+    this.speaker = new Speaker(() => this.settings); this.audio = new Audio(this.settings); this.speaker.onTurn = () => this.turnPage();
     this.win = new Gtk.ApplicationWindow({ application: app, title: NAME, default_width: 1000, default_height: 780 });
     this.css = new Gtk.CssProvider();
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), this.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -193,7 +196,7 @@ class Win {
     const parts = Array.isArray(text) ? text : [["narrator", text]]; if (!parts.length || !parts[0][1]) return;
     if (!keep) this.last = parts;
     this.status.set_text(parts.map(p => p[1]).join(" "));
-    if (this.settings.speech) this.speak(parts, urgent);
+    if (this.settings.speech) { this.speak(parts, urgent); if (this.turn && parts === this.turnSaid) this.speaker.turnAt = this.speaker.id; }      // the voice turns the page after the last word
   }
   speak(parts, urgent) { parts.forEach((p, i) => this.speaker.say(p[1], urgent && !i, this.settings.rate, p[0])); }
   name(widget, name, desc) {
@@ -219,7 +222,7 @@ class Win {
     const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER }); scroll.add(box);
     this.stack.add_named(scroll, id); scroll.show_all(); this.stack.set_visible_child_name(id);
     for (const n of this.stack.get_children()) if (n !== scroll) this.stack.remove(n);
-    this.pageCount = (this.pageCount || 0) + 1; this.pageId = id; this.backFn = null; this.menu = null; this.grid = null; this.hint = null; this.title = title; this.win.set_title(title.startsWith(NAME) ? title : title + " - " + NAME);
+    this.pageCount = (this.pageCount || 0) + 1; this.pageId = id; this.backFn = null; this.menu = null; this.grid = null; this.hint = null; this.turn = null; this.place = ""; this.title = title; this.win.set_title(title.startsWith(NAME) ? title : title + " - " + NAME);
     if (focus) { this.quiet = true; focus.grab_focus(); this.quiet = false; }
   }
   onFocus(widget) {
@@ -255,24 +258,33 @@ class Win {
   // ---- pages shared with the phone and web app (pages.js)
   show(spec, here) {
     this.persist(); this.here = here;
-    const text = spec.lines.map(l => { const w = this.label(l); w.set_selectable(true); w.set_can_focus(false); return w; });
+    const text = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 }); this.fill(text, spec); this.goes = spec.buttons;
     const grid = spec.grid || null, skip = grid ? grid.n : 0, n = spec.buttons.length - skip;
     const buttons = spec.buttons.map((b, i) => {
       if (i < skip) { const c = this.button(b.face.replace(/_/g, "__"), () => this.doButton(b), "", b.label); if (b.mark) c.get_style_context().add_class("found"); c.get_child().set_line_wrap(true); return c; }
-      const w = this.button((b.desc ? b.label + " (" + b.desc + ")" : b.label).replace(/_/g, "__"), () => this.doButton(b), "", b.label + (b.desc ? ", " + b.desc : "") + ", " + (i - skip + 1) + " of " + n); w.get_child().set_xalign(0); w.get_child().set_line_wrap(true); return w; });
+      const w = this.button((b.desc ? b.label + " (" + b.desc + ")" : b.label).replace(/_/g, "__"), () => this.doButton(this.goes[i]), "", b.label + (b.desc ? ", " + b.desc : "") + ", " + (i - skip + 1) + " of " + n); w.get_child().set_xalign(0); w.get_child().set_line_wrap(true); return w; });
     let art = null;
     if (spec.picture && this.settings.pictures) { art = new Gtk.DrawingArea({ height_request: 170, hexpand: true }); art.connect("draw", (w, cr) => { NS.drawScene(spec.picture, cairoPen(cr), w.get_allocated_width(), w.get_allocated_height()); cr.$dispose(); return false; }); this.name(art, " "); }
     let table = null; if (grid) { table = new Gtk.Grid({ row_spacing: 4, column_spacing: 4, column_homogeneous: true }); for (let i = 0; i < skip; i++) { buttons[i].set_hexpand(true); table.attach(buttons[i], i % grid.cols, Math.floor(i / grid.cols), 1, 1); } }
     const first = buttons[spec.focus || 0] || buttons[0];
-    this.page(spec.id || here[0], spec.title, [art].concat(text, table, buttons.slice(skip)), first);
-    this.menu = buttons; this.grid = grid; this.hint = spec.hint || null;
+    this.page(spec.id || here[0], spec.title, [art].concat(spec.lines.length || spec.place ? text : null, table, buttons.slice(skip)), first);
+    this.menu = buttons; this.grid = grid; this.hint = spec.hint || null; this.textBox = text; this.turn = spec.turn || null; this.place = spec.place || "";
     this.backFn = spec.back ? () => this.open(...spec.back) : spec.backAct ? () => this.job(spec.backAct) : null;
     if (spec.ambience) this.audio.music(spec.ambience);
     if (spec.sound) this.audio.play(spec.sound);
     if (spec.sayWait && this.settings.sounds) this.speaker.stop();
     // Then the first button, which already has the focus, unless a screen reader says it.
-    const said = spec.say.slice(); this.last = said;
-    this.later(this.settings.sounds ? spec.sayWait : 0, () => { this.say(said, true); if (this.settings.speech && this.settings.speakMenus && first.has_focus && !grid) this.speak([["narrator", Atk.Object.prototype.get_name.call(first.get_accessible()) + "."]], false); });
+    const said = spec.say.slice(); this.last = said; if (this.turn) this.turnSaid = said;
+    this.later(this.settings.sounds ? spec.sayWait : 0, () => { this.say(said, true); if (this.settings.speech && this.settings.speakMenus && first.has_focus && !grid && !spec.quiet) this.speak([["narrator", Atk.Object.prototype.get_name.call(first.get_accessible()) + "."]], false); });
+  }
+  fill(box, spec) { for (const c of box.get_children()) box.remove(c); for (const l of (spec.place ? [spec.place] : []).concat(spec.lines)) { const w = this.label(l); w.set_selectable(true); w.set_can_focus(false); box.pack_start(w, false, false, 0); } box.show_all(); }
+  // The voice has read a page of a story to its end. The buttons and the focus stay, so a screen reader does not talk over the story.
+  turnPage() {
+    const go = this.turn; if (!go || this.pageId !== "story") return;
+    if (go[0] !== "story") { this.open(...go); return; }
+    const spec = NS.PAGES.story(this.save(), go[1], go[2], true); this.persist(); this.here = go; this.goes = spec.buttons; this.turn = spec.turn; this.place = spec.place; this.backFn = () => this.open(...spec.back);
+    this.fill(this.textBox, spec); const top = this.stack.get_visible_child().get_vadjustment(); top.set_value(0);
+    this.last = this.turnSaid = spec.say; this.say(spec.say, false);
   }
   // A page may hold back its sound or its words, so they do not talk over each other. Leaving the page stops both.
   later(ms, fn) { if (!ms) { fn(); return; } const n = this.pageCount; GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { if (n === this.pageCount) fn(); return false; }); }
@@ -396,7 +408,7 @@ class Win {
     const from = this.inCase() ? ["place"] : this.pageId === "pz" ? ["pz"] : null; this.show(NS.PAGES.help(this.save(), !this.signedIn), ["help"]);
     if (from) { this.backFn = () => this.open(...from); this.menu[0].connect("clicked", () => this.open(...from)); }
   }
-  whereText() { return NS.whereAmI(this.save(), this.title, this.pageId); }
+  whereText() { return NS.whereAmI(this.save(), this.title, this.pageId) + (this.place ? " " + this.place + "." : ""); }
   // ---- keys
   keyName(ev) { return Gdk.keyval_name(ev.get_keyval()[1]) || ""; }
   onKey(ev) {
@@ -422,11 +434,13 @@ class Win {
       if (name === "End") { this.move(0, this.menu.length - 1); return true; }
       if (!this.grid && /^(KP_)?[0-9]$/.test(name)) { const b = this.menu[(+name.slice(-1) + 9) % 10]; if (b) b.clicked(); else this.audio.play("wrong", 0, 0.5); return true; }
     }
-    if (!this.signedIn && !/^[rRwW]$/.test(name)) return false;
+    if (!this.signedIn && !/^[rRwWpP]$/.test(name)) return false;
     if (name === "bracketleft" || name === "bracketright") { st.rate = Math.max(90, Math.min(300, st.rate + (name === "bracketleft" ? -15 : 15))); this.persist(); this.say("Voice speed " + Math.round(st.rate / 1.65) + " percent.", true, true); return true; }
     if (!/^[a-zA-Z]$/.test(name)) return false;
     const k = name.toLowerCase();
     if (k === "r") { if (this.last) this.say(this.last, true); return true; }
+    // P: stop for a moment, and go on. If something else was said in between, the page begins again.
+    if (k === "p") { if (this.speaker.busy()) this.speaker.pause(); else if (this.last) this.say(this.last, true); return true; }
     if (k === "w") { this.say(this.whereText(), true, true); return true; }
     if (k === "j") { st.jazz = !st.jazz; this.persist(); this.audio.jazz(); this.say(st.jazz ? (st.music ? "Jazz on." : "Jazz on, but background sound is off. Press F4 to hear it.") : "Jazz off.", true, true); return true; }
     if (k === "v") { const V = Object.keys(NS.VERBOSITY); st.verbosity = V[(V.indexOf(st.verbosity) + 1) % V.length]; NS.setOptions(st); this.persist(); this.say(st.verbosity + ": " + NS.VERBOSITY[st.verbosity] + ".", true, true); return true; }
@@ -481,6 +495,12 @@ function selfTest(w) {
       if (w.title !== "You did it!") fail(gm.id + ": " + w.title);
     }
     w.homePage(); press("Famous detectives"); press("Detectives from stories"); press("Sherlock Holmes"); press("Read the whole history"); if (!w.save().read.includes("holmes")) fail("not marked as read"); press("Next detective"); if (w.title !== "Hercule Poirot") fail("next detective: " + w.title);
+    // A Sherlock Holmes story: turn a page by hand and by the voice, go back, go on, and come to the end.
+    w.homePage(); press("Famous detectives"); press("The Sherlock Holmes stories"); press("The Adventures of"); press("The Red-Headed League"); press("Start the story"); if (!/Page 1 of/.test(w.whereText())) fail("page: " + w.whereText());
+    press("Next page"); const button = w.win.get_focus(); w.turnPage(); settle(); const shown = w.textBox.get_children().map(l => l.get_text()), T = NS.tale("redheaded"), should = T.P.slice(...T.pages[2]); if (w.win.get_focus() !== button) fail("the focus moved"); if (!/Page 3 of/.test(w.whereText()) || shown.slice(1).join() !== should.join()) fail("the voice did not turn the page: " + w.whereText());
+    press("Page before"); if (!/Page 2 of/.test(w.whereText())) fail("page before: " + w.whereText()); press("Next page"); press("Stop here"); if (loadStore().users["Test Person"].save.marks.redheaded === undefined) fail("the place is not saved");
+    w.homePage(); press("Famous detectives"); press("Go on with The Red-Headed League"); if (!/Page 3 of/.test(w.whereText())) fail("go on: " + w.whereText());
+    for (let i = 0; w.title !== "The end"; i++) { if (i > 80) fail("the story has no end"); w.turnPage(); settle(); } if (!w.save().heard.includes("redheaded")) fail("not finished");
     w.homePage(); press("Daily quest"); w.homePage(); press("My progress");
     w.homePage(); w.accountPage(); w.settingsPage(); w.changeNamePage(); w.passwordPage(); w.newPlayerPage(true); w.signInPage(); w.signIn("Test Person"); settle();
     print("SELFTEST OK " + n + " buttons pressed, case solved"); w.quit();
@@ -488,13 +508,16 @@ function selfTest(w) {
 }
 // A second check: the real voices and the rain, played into nowhere.
 function voiceTest(w) {
-  const sp = w.speaker, began = GLib.get_monotonic_time(); let step = 0;
+  const sp = w.speaker, began = GLib.get_monotonic_time(); let step = 0, held = 0, saidThen = 0;
   w.audio.music("rain");
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
     const fail = m => { print("VOICE FAILED " + m + " said " + JSON.stringify(sp.said)); w.quit(); return false; };
     if (GLib.get_monotonic_time() - began > 90e6) return fail("too slow, step " + step + " loops " + w.audio.loops);
     if (step === 0 && sp.kind) { if (sp.kind !== "natural") return fail("not Piper"); sp.stop(); sp.said = []; w.speak([["narrator", "The storyteller says a sentence."], ...["w3", "w4", "m3", "m4"].map(x => [x, "A new voice says a sentence."]), ["finch", "Mrs. Finch says a sentence."], ["rosalind", "Rosalind says a sentence."], ["walter", "Mr. Crumb says a sentence."], ["oliver", "Oliver says a sentence."]], false); step = 1; }
-    else if (step === 1 && sp.said.length === 9 && (SILENT || w.audio.loops >= 2 && w.audio.jazzLoops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, nine voices, the rain went around " + w.audio.loops + " times, the jazz " + w.audio.jazzLoops); w.quit(); return false; }
+    else if (step === 1 && sp.said.length === 9 && (SILENT || w.audio.loops >= 2 && w.audio.jazzLoops >= 2)) { if (sp.failed) return fail(sp.failed + " pieces failed"); step = 2; sp.stop(); sp.said = []; NS.HOLMES.load = () => "The first page ends here.\n# Two\nThe second page.\n# Three\nThe third page is the last one."; w.useProfile(null); w.open("story", "scandal", 0); }
+    else if (step === 2 && sp.now) { step = 3; sp.pause(); held = GLib.get_monotonic_time(); saidThen = sp.said.length; }
+    else if (step === 3 && GLib.get_monotonic_time() - held > 4e6) { if (sp.said.length !== saidThen || w.pageId !== "story") return fail("did not pause"); sp.pause(); step = 4; }
+    else if (step === 4 && w.pageId === "storyend") { const all = sp.said.join(" "); if (!/first page.*second page.*last one/.test(all)) return fail("pages"); print("VOICE OK Piper, nine voices, the rain went around " + w.audio.loops + " times, the jazz " + w.audio.jazzLoops + "; the story paused, went on, and turned its own pages"); w.quit(); return false; }
     return true;
   });
 }

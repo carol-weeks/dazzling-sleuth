@@ -19,8 +19,12 @@ function year(y, s) {
 // Names that the voices get wrong, written the way they sound. Only the voice uses these.
 var SAID = { "221B": "two twenty-one B", Vidocq: "Vee-dock", Whicher: "Witcher", Bertillon: "Bear-tee-yon", Dreyfus: "Dry-fuss", Roget: "Ro-zhay", Poirot: "Poir-oh", Mycroft: "My-croft", Dupin: "Doo-pan", Croatoan: "Crow-uh-toe-un", Voynich: "Voynitch", Nazca: "Nahz-kah", Peruggia: "Peh-roo-jah", Vucetich: "Voo-cheh-titch", Tutankhamun: "Toot-un-kah-moon", Plato: "Play-toe", Roanoke: "Roe-uh-noke", Clouseau: "Cloo-zoh", incognito: "in-cog-nee-toe" };
 var SAID_RE = new RegExp("\\b(" + Object.keys(SAID).join("|") + ")\\b", "g");
-var NOT_AN_END = /(?:^|[\s("'])(?:Mr|Mrs|Ms|Dr|St|Rev|Col|Gen|Capt|Lieut|Lt|No|vs|[A-Z])\.$/;
+var NOT_AN_END = /(?:^|[\s("'])(?:Mr|Mrs|Ms|Mme|Messrs|Hon|Dr|St|Rev|Col|Gen|Capt|Lieut|Lt|No|vs|[A-Z])\.$/;
 function people(t) {
+  // Books: curly quotes, long dashes, pounds, degrees, and messages with letters left out (".M .ERE").
+  t = t.replace(/[“”]/g, "").replace(/‘/g, "").replace(/’/g, "'").replace(/ ?— ?/g, ", ").replace(/,(?: ?,)+/g, ",").replace(/£ ?(\d[\d,]*\d|\d)( notes?\b)?/g, function (_m, n, note) { return n + (note ? " pound" + note : " pounds"); }).replace(/º/g, " degrees")
+    .replace(/(^| )((?:[A-Z]*\.+[A-Z][A-Z.]*)|A\.)(?= |$)/g, function (m, a, w) { return /^\.|[A-Z]\.[A-Z]{2}|^A\.E$/.test(w) ? a + w.replace(/\.$/, "").split("").join(" ").replace(/\./g, "blank") : m; });
+  t = t.replace("A. ELRI. ES.", "A blank E L R I blank E S.");
   return t.replace(/\b(1[1-9]\d\d|20\d\d)(s?)\b(?!,\d)/g, function (_m, y, s) { return year(y, s); }).replace(SAID_RE, function (m) { return SAID[m]; }).replace(/--+/g, ", ").replace(/[*_]/g, "");
 }
 // Voices can babble when a very short piece ends with a period or with nothing. An exclamation point
@@ -32,7 +36,7 @@ function tidy(t) {
 // Short pieces, so that the first words come quickly.
 function split(text, plain) {
   var out = [], cur = "";
-  String(text).split(/\n+/).forEach(function (line) {
+  String(text).replace(/(?:[:.・] ?){5,}/g, " ").split(/\n+/).forEach(function (line) {
     var words = line.trim().split(/\s+/), s = "";
     words.forEach(function (w, i) {
       s += (s ? " " : "") + w;

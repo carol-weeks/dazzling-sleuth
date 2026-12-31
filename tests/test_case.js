@@ -1,10 +1,11 @@
-// Plays every case in many ways. Run: node tests/test_case.js [Guided | Standard | Open | links | random | made1 to made3 | puzzles | days1 to days4]
+// Plays every case in many ways. Run: node tests/test_case.js [Guided | Standard | Open | links | random | made1 to made3 | puzzles | days1 to days4 | holmes]
 // With no word after it, it does everything. tests/all.sh runs the five parts side by side.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). SPDX-License-Identifier: AGPL-3.0-or-later
 "use strict";
 const fs = require("fs"), path = require("path"), assert = require("assert");
-const src = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
-const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI, madeCase, caseRules, puzzle, GAMES, rise, quest, dayNumber, setToday: t => { TODAY = t; }, lockScore, lockRules, WORDS, TRIVIA, FAMOUS })");
+const src = ["case1.js", "casemaker.js", "detective.js", "trivia.js", "puzzles.js", "famous.js", "sherlock.js", "voice.js"].map(f => fs.readFileSync(path.join(__dirname, "../www", f), "utf8")).join("\n");
+const G = (0, eval)(src + "\n;({ CASES, PAGES, DIFFICULTY, VERBOSITY, setOptions, newSave, fixSave, nextStep, openQuestions, topicsOf, knows, canProve, proves, whereAmI, madeCase, caseRules, puzzle, GAMES, rise, quest, dayNumber, setToday: t => { TODAY = t; }, lockScore, lockRules, WORDS, TRIVIA, FAMOUS, HOLMES, SHELVES, TALES, TALE_ORDER, tale, pageOf, SDAVoice })");
+G.HOLMES.load = id => fs.readFileSync(path.join(__dirname, "../www/holmes", id + ".txt"), "utf8");
 const part = process.argv[2] || "", doing = x => !part || part === x;
 let pages = 0, longest = 0;
 const seen = new Set();
@@ -91,6 +92,24 @@ if (doing("puzzles")) {
   const all = G.TRIVIA.flat(); assert.strictEqual(new Set(all.map(t => t.ask)).size, all.length); console.log("trivia questions: " + G.TRIVIA.map(p => p.length).join(" + "));
   for (const t of all) { assert(t.ask.endsWith("?") && t.why && t.why.endsWith(".") || t.why.endsWith("?"), t.ask); assert.strictEqual(new Set([t.right, ...t.wrong]).size, 4, t.ask); }
   for (const L of [1, 5, 10, 25]) { const s = G.newSave(), last = {}; for (let i = 0; i < 100; i++) { G.PAGES.pznew(s, "trivia", L); assert.strictEqual(new Set(s.pz.q).size, 5); for (const q of s.pz.q) { if (q in last) assert(i - last[q] >= 5, "asked again after " + (i - last[q]) + " rounds"); last[q] = i; } } assert(s.tv.length <= all.length); }
+}
+// The Sherlock Holmes stories: every page of every story opens, no word is lost between the pages, and the place is kept.
+if (doing("holmes")) {
+  G.setOptions({ difficulty: "Standard", verbosity: "Normal" }); const s = G.newSave(); let most = 0, words = 0;
+  assert.strictEqual(G.TALE_ORDER.length, 60); assert.strictEqual(new Set(G.TALE_ORDER).size, 60); assert.deepStrictEqual(fs.readdirSync(path.join(__dirname, "../www/holmes")).sort(), G.TALE_ORDER.map(x => x + ".txt").sort()); assert.deepStrictEqual(G.SHELVES.map(x => x[2].length), [4, 12, 12, 13, 7, 12]);
+  open(s, ["tales"]); G.SHELVES.forEach((x, i) => open(s, ["shelf", i]));
+  for (const id of G.TALE_ORDER) {
+    const raw = G.HOLMES.load(id).trim(), T = G.tale(id), got = []; assert(!/[_|\r\t]|Gutenberg|Illustration/.test(raw), id); words += raw.split(/\s+/).length; open(s, ["tale", id]); if (T.chapters.length) open(s, ["chapters", id]);
+    let go = ["story", id, 0], n = 0;
+    while (go[0] === "story") {
+      const p = open(s, go.concat(n > 0)); got.push(...p.lines); most = Math.max(most, p.lines.join(" ").length); assert.strictEqual(G.pageOf(id, s.marks[id]), n); assert.strictEqual(open(s, ["story", id, -1]).place, p.place);
+      // Everything but signs reaches the voice, and in short pieces.
+      for (const l of p.lines) { const v = G.SDAVoice.split(l); assert(!/[“”‘’—£º_]/.test(v.join(" ")), l); assert(v.length || !/[A-Za-z0-9]/.test(l), l); assert(v.every(x => x.length < 420), v.find(x => x.length >= 420)); }
+      go = p.turn; n++;
+    }
+    assert.strictEqual(got.join("\n"), raw.replace(/^# /gm, "")); open(s, ["tales"]); open(s, ["famous"]); open(s, go); assert(s.heard.includes(id) && !(id in s.marks) && s.tale === null); open(s, ["tale", id]);
+  }
+  open(s, ["tales"]); open(s, ["progress"]); console.log("60 stories,", words, "words, longest page", most, "letters");
 }
 // The famous detectives: every page opens, and each one is marked as read once.
 if (doing("puzzles")) { const s = G.newSave(); open(s, ["famous"]); open(s, ["famouslist", 0]); open(s, ["famouslist", 1]); assert.strictEqual(new Set(G.FAMOUS.map(f => f.id)).size, G.FAMOUS.length); for (const f of G.FAMOUS) { open(s, ["detective", f.id]); f.parts.forEach((p, i) => { assert(/[.]$/.test(p[1])); open(s, ["history", f.id, i]); }); open(s, ["history", f.id, -1]); } assert.strictEqual(s.read.length, G.FAMOUS.length); open(s, ["progress"]); }
