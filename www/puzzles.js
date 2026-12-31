@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dazzling Sleuth: seven puzzle games with levels without end, the daily quest, and the progress page.
+// Dazzling Sleuth: eight puzzle games with levels without end, the daily quest, and the progress page.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //
 // Every puzzle is made from its game, its level and a number, so a saved puzzle is only that and the moves.
@@ -12,7 +12,8 @@ var GAMES = [
   { id: "lock", name: "Number Lock", about: "Find the secret number of a safe. After each try, you hear how close you are.", win: "Open a Number Lock" },
   { id: "mixed", name: "Mixed-up Letters", about: "The letters of a word are mixed up. Which word is it?", win: "Win a level of Mixed-up Letters" },
   { id: "odd", name: "Odd One Out", about: "Four things, and one of them does not belong.", win: "Win a level of Odd One Out" },
-  { id: "truth", name: "Who Tells the Truth?", about: "Listen to what each person says, and work out who did it.", win: "Win a level of Who Tells the Truth?" }
+  { id: "truth", name: "Who Tells the Truth?", about: "Listen to what each person says, and work out who did it.", win: "Win a level of Who Tells the Truth?" },
+  { id: "trivia", name: "Detective Trivia", about: "Questions about famous detectives, clues, secret codes and real mysteries.", win: "Win a level of Detective Trivia" }
 ];
 function gameOf(id) { return GAMES.filter(function (g) { return g.id === id; })[0]; }
 var WORDS = "CLUE,CASE,LOCK,DOOR,BOOT,COAT,LAMP,SAFE,GOLD,RING,NOTE,ROPE,CODE,MASK,THIEF,PROOF,ALIBI,WATCH,CLOCK,GLOVE,PRINT,TRAIL,CHAIR,HOUSE,LIGHT,TRUTH,STORY,LADDER,WINDOW,LETTER,SECRET,PENCIL,POCKET,CANDLE,GARDEN,HAMMER,MIRROR,PUZZLE,RIDDLE,SEARCH,CELLAR,BUTLER,POLICE,ANSWER,WITNESS,MYSTERY,SUSPECT,LANTERN,CULPRIT,PASSAGE,LIBRARY,KITCHEN,NECKLACE,EVIDENCE,NOTEBOOK,TREASURE,QUESTION,UMBRELLA,FOOTSTEP,ENVELOPE,PAINTING,STAIRCASE,TELEPHONE,DETECTIVE,FINGERPRINT".split(",");
@@ -75,13 +76,25 @@ function lockRules(L) { return L < 4 ? { n: 2, max: 4, tries: 8 } : L < 9 ? { n:
 // The puzzle itself, made again from the save each time (and kept for a moment).
 var LAST = { key: "", data: null };
 function puzzle(z) {
-  var key = z.game + "|" + z.level + "|" + z.no; if (LAST.key === key) return LAST.data;
+  var key = z.game + "|" + z.level + "|" + z.no + (z.q ? "|" + z.q.join() : ""); if (LAST.key === key) return LAST.data;
   var r = makeRng(seedOf("sona-puzzle-" + key)), L = z.level, d = {};
   if (z.game === "match") { var ps = pickN(r, PAIRS, rise(L, 3, 8, 21)), cards = []; ps.forEach(function (p, i) { if (L < 4) cards.push([p[0], i], [p[0], i]); else cards.push([p[0], i], [p[1], i]); }); d.cards = shuffled(r, cards); }
   else if (z.game === "words") d = makeGrid(r, L);
   else if (z.game === "lock") { var R = lockRules(L), n = []; for (var i = 1; i <= R.max; i++) n.push(i); d.secret = shuffled(r, n).slice(0, R.n); }
+  else if (z.game === "trivia") d.qs = z.q.map(function (n) { var t = triviaOf(n); return { ask: t.ask, right: t.right, choices: shuffled(r, [t.right].concat(shuffled(r, t.wrong).slice(0, L < 8 ? 2 : 3))), why: t.why }; });
   else { d.qs = []; var asked = {}; for (var guard = 0; d.qs.length < 5 && guard < 500; guard++) { var q = ROUNDS[z.game](r, L), k = q.right + (z.game === "odd" ? q.why : ""); if (asked[k] && guard < 400) continue; asked[k] = 1; if (!q.keep) q.choices = shuffled(r, q.choices); d.qs.push(q); } }
   LAST = { key: key, data: d }; return d;
+}
+// Trivia: a question is its part and its place in it: 2003 is the fourth one of the medium part.
+function triviaOf(n) { return (TRIVIA[Math.floor(n / 1000)] || [])[n % 1000]; }
+// Five questions, first of all those that were not asked lately. Later levels take more from the harder parts.
+function triviaPick(s, L) {
+  var r = makeRng(seedOf("sona-trivia-" + s.no + "-" + L)), mix = L < 4 ? [5, 0, 0] : L < 8 ? [3, 2, 0] : L < 13 ? [1, 3, 1] : L < 20 ? [1, 2, 2] : [1, 1, 3], out = [];
+  mix.forEach(function (n, part) {
+    var all = TRIVIA[part].map(function (_t, i) { return part * 1000 + i; }), age = function (x) { return s.tv.lastIndexOf(x); };
+    out = out.concat(shuffled(r, all).sort(function (a, b) { return age(a) - age(b); }).slice(0, n));
+  });
+  s.tv = s.tv.filter(function (x) { return out.indexOf(x) < 0 && triviaOf(x); }).concat(out); return shuffled(r, out);
 }
 function makeGrid(r, L) {
   var size = rise(L, 5, 8, 16), count = rise(L, 3, 6, 19), dirs = L < 10 ? [[0, 1], [1, 0]] : [[0, 1], [1, 0], [1, 1]];
@@ -110,7 +123,7 @@ PAGES.game = function (s, id) {
   var g = gameOf(id), L = gameLevel(s, id), going = s.pz && s.pz.game === id && !s.pz.over;
   return page({ title: g.name, lines: [g.about, "Level " + L + ": " + levelText(id, L) + "."], back: ["games"], picture: "office", buttons: [going ? B("Continue level " + s.pz.level, ["pz"]) : null, B("Play level " + L, ["pznew", id, L]), L > 1 ? B("Play an easier level", ["pznew", id, Math.max(1, L - 3)], "level " + Math.max(1, L - 3)) : null, B("Go back", ["games"])] });
 };
-PAGES.pznew = function (s, id, L) { s.no = (s.no || 0) + 1; s.pz = { game: id, level: L, no: s.no, st: [], open: -1, bad: 0, hints: 0, score: 0, over: false }; return PAGES.pz(s, "start"); };
+PAGES.pznew = function (s, id, L) { s.no = (s.no || 0) + 1; s.pz = { game: id, level: L, no: s.no, st: [], open: -1, bad: 0, hints: 0, score: 0, over: false }; if (id === "trivia") s.pz.q = triviaPick(s, L); return PAGES.pz(s, "start"); };
 // One page draws every game. act: what the player just did.
 PAGES.pz = function (s, act, arg) {
   var z = s.pz; if (!z) return PAGES.games(s);
