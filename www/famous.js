@@ -95,14 +95,14 @@ function famous(id) { return FAMOUS.filter(function (f) { return f.id === id; })
 function readMark(s, id) { return s.read.indexOf(id) >= 0 ? ", read" : ""; }
 PAGES.famous = function (s) {
   var n = function (real) { return FAMOUS.filter(function (f) { return f.real === real; }).length; };
-  return page({ title: "Famous detectives", ambience: "theme", picture: "office", back: ["home"], lines: ["The history of " + FAMOUS.length + " famous detectives. You have read " + s.read.length + "."], buttons: [B("Detectives from stories", ["famouslist", 0], String(n(false))), B("Real detectives from history", ["famouslist", 1], String(n(true))), B("Go back", ["home"])] });
+  return page({ title: "Famous detectives", ambience: "theme", picture: "office", back: ["home"], lines: ["The history of " + FAMOUS.length + " famous detectives. You have read " + s.read.length + "."], buttons: [goOn(s), B("The Sherlock Holmes stories", ["tales"], "all 60 of his cases"), B("Detectives from stories", ["famouslist", 0], String(n(false))), B("Real detectives from history", ["famouslist", 1], String(n(true))), B("Go back", ["home"])] });
 };
 PAGES.famouslist = function (s, real) {
   return page({ title: real ? "Real detectives" : "Detectives from stories", picture: "office", back: ["famous"], lines: [], buttons: FAMOUS.filter(function (f) { return f.real === !!real; }).map(function (f) { return B(f.name, ["detective", f.id], f.when + readMark(s, f.id)); }).concat([B("Go back", ["famous"])]) });
 };
 PAGES.detective = function (_s, id) {
   var f = famous(id), back = ["famouslist", f.real ? 1 : 0];
-  return page({ title: f.name, picture: "notebook", back: back, lines: [(f.real ? "A real person. " : "A detective from stories. ") + f.when[0].toUpperCase() + f.when.slice(1) + "."], buttons: [B("Read the whole history", ["history", id, -1])].concat(f.parts.map(function (p, i) { return B(p[0], ["history", id, i]); })).concat([B("Go back", back)]) });
+  return page({ title: f.name, picture: "notebook", back: back, lines: [(f.real ? "A real person. " : "A detective from stories. ") + f.when[0].toUpperCase() + f.when.slice(1) + "."], buttons: [B("Read the whole history", ["history", id, -1])].concat(f.parts.map(function (p, i) { return B(p[0], ["history", id, i]); })).concat([id === "holmes" ? B("The stories of his cases", ["tales"]) : null, B("Go back", back)]) });
 };
 PAGES.history = function (s, id, i) {
   var f = famous(id), all = i < 0, next = !all && i + 1 < f.parts.length, L = FAMOUS.filter(function (x) { return x.real === f.real; }), after = L[(L.indexOf(f) + 1) % L.length];

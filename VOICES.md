@@ -14,4 +14,6 @@ The game uses these free parts. Thank you to everyone who made them.
 
 The people of the endless cases use the same four voices, played a little higher or deeper.
 
-The story, the sounds and the tunes are original and made for this game.
+The 60 Sherlock Holmes stories are by Arthur Conan Doyle (1859 to 1930). They are in the public domain in the United States, and in countries where copyright ends 70 years after the death of the author. The plain texts came from Project Gutenberg. Nothing in the stories was changed. Only the marks for italics, picture captions and page decorations were left out, and six drawings in The Dancing Men are described in words.
+
+The Silent Clock, the made cases, the sounds and the tunes are original and made for this game.
