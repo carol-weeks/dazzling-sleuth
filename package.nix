@@ -18,7 +18,7 @@ let
   northernConfig = fetchurl { url = "${british}/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json"; hash = "sha256-AVnUgWCSOOR+MRFEltAEuG17SdH5WoGt+25f91jZkBM="; };
 in stdenv.mkDerivation {
   pname = "dazzling-sleuth";
-  version = "0.6.0";
+  version = "0.6.1";
   # The Windows and Android build folders are large and not needed here.
   src = lib.cleanSourceWith {
     src = lib.cleanSource ./.;

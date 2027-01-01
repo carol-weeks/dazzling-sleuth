@@ -46,7 +46,7 @@ function noise(b, t0, dur, vol, pan, bright, decay) {
   const gl = vol * Math.min(1, 1 - (pan || 0)), gr = vol * Math.min(1, 1 + (pan || 0));
   for (let i = 0; i < n; i++) {
     const k = s0 + i; if (k >= b.l.length) break;
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     const w = seed / 0x3fffffff - 1;
     const v = bright ? w - last * 0.9 : last * 0.9 + w * 0.1 * 3;
     last = w;
@@ -60,7 +60,8 @@ function hat(b, t, v, p) { noise(b, t, 0.04, v || 0.12, p === undefined ? 0.3 : 
 function arp(b, t0, notes, step, kind, vol, pan, len) { notes.forEach((m, i) => tone(b, t0 + i * step, len || step * 1.6, mtof(m), mtof(m), kind, vol, pan, "pluck")); }
 
 // ---- Weather, clocks and footsteps --------------------------------------------------------
-function rnd(seed) { let a = seed | 1; return () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x3fffffff - 1; }; }
+// Math.imul keeps every digit. Without it the numbers came around again five times a second, and the rain was a loud, pulsing noise.
+function rnd(seed) { let a = seed | 1; return () => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return a / 0x3fffffff - 1; }; }
 // Steady rain for the whole length: soft hiss, slow gusts, and single drops. tin: drops ring on a metal roof.
 function rain(b, vol, drops, tin, seed) {
   const n = b.l.length, r = rnd(seed), R = SOUND_RATE; let a1 = 0, a2 = 0, b1 = 0, b2 = 0;
@@ -91,19 +92,19 @@ var SOUNDS = {
   // Something to know each person by.
   cue_finch: b => { bell(b, 0, 1320, 0.2, 0.5, -0.2); bell(b, 0.14, 1760, 0.16, 0.6, 0.1); },
   cue_rosalind: b => { arp(b, 0, [69, 73, 76, 81], 0.11, "sine", 0.3, 0.2, 0.5); },
-  cue_walter: b => { for (let i = 0; i < 9; i++) { noise(b, i * 0.07, 0.02, 0.4, 0, true, 150); tone(b, i * 0.07, 0.03, 1700 + i * 40, 1500, "tri", 0.2, 0, "pluck"); } },
-  cue_oliver: b => { footstep(b, 0, -0.2, 1.3); footstep(b, 0.35, 0.2, 1.3); noise(b, 0.35, 0.2, 0.15, 0, false, 14); },
+  cue_walter: b => { for (let i = 0; i < 9; i++) { noise(b, i * 0.07, 0.02, 0.15, 0, true, 150); tone(b, i * 0.07, 0.03, 1700 + i * 40, 1500, "tri", 0.2, 0, "pluck"); } },
+  cue_oliver: b => { footstep(b, 0, -0.2, 0.9); footstep(b, 0.35, 0.2, 0.9); noise(b, 0.35, 0.2, 0.15, 0, false, 14); },
   cue_w3: b => { arp(b, 0, [81, 76, 72], 0.13, "sine", 0.28, -0.2, 0.5); },
   cue_w4: b => { arp(b, 0, [84, 88, 84, 91], 0.07, "tri", 0.2, 0.2, 0.3); },
-  cue_m3: b => { for (let i = 0; i < 3; i++) { tone(b, i * 0.2, 0.12, 330, 250, "tri", 0.4, 0.1, "pluck"); noise(b, i * 0.2, 0.03, 0.3, 0.1, true, 90); } },
+  cue_m3: b => { for (let i = 0; i < 3; i++) { tone(b, i * 0.2, 0.12, 330, 250, "tri", 0.4, 0.1, "pluck"); noise(b, i * 0.2, 0.03, 0.12, 0.1, true, 90); } },
   cue_m4: b => { arp(b, 0, [57, 64, 60], 0.12, "tri", 0.34, -0.1, 0.4); },
   solved: b => { [[57, 0], [60, 0.25], [64, 0.5], [69, 0.75], [73, 1.1], [76, 1.35], [81, 1.6]].forEach(x => { tone(b, x[1], 0.7, mtof(x[0]), mtof(x[0]), "tri", 0.22, -0.2, "pluck"); tone(b, x[1], 0.7, mtof(x[0] + 12), mtof(x[0] + 12), "sine", 0.1, 0.3, "pluck"); }); for (const m of [57, 64, 69, 73, 76]) tone(b, 1.9, 1.3, mtof(m), mtof(m), "organ", 0.09, 0, "pad", 0.003); bell(b, 1.9, mtof(93), 0.12, 1.2, 0.2); }
 };
 Object.assign(SOUNDS, { cue_w1: SOUNDS.cue_finch, cue_w2: SOUNDS.cue_rosalind, cue_m1: SOUNDS.cue_walter, cue_m2: SOUNDS.cue_oliver });
 var SOUND_LEN = { cue_w1: 0.9, cue_w2: 0.9, cue_w3: 0.9, cue_w4: 0.7, cue_m1: 0.8, cue_m2: 0.7, cue_m3: 0.7, cue_m4: 0.8, steps: 1.4, door: 1.8, find: 0.7, link: 1.4, wrong: 0.7, hello: 1.4, phone: 1.8, cue_finch: 0.9, cue_rosalind: 0.9, cue_walter: 0.8, cue_oliver: 0.7, solved: 3.3 };
 var SOUND_NAMES = Object.keys(SOUNDS);
-function finish(b) { for (const ch of [b.l, b.r]) for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 1.1) * 0.92; return b; }
-function makeSound(name) { const b = sbuf(SOUND_LEN[name] || 0.5); if (SOUNDS[name]) SOUNDS[name](b); return finish(b); }
+function finish(b, gain) { for (const ch of [b.l, b.r]) for (let i = 0; i < ch.length; i++) ch[i] = Math.tanh(ch[i] * 1.1) * 0.92 * gain; return b; }
+function makeSound(name) { const b = sbuf(SOUND_LEN[name] || 0.5); if (SOUNDS[name]) SOUNDS[name](b); return finish(b, 0.7); }
 
 // ---- What you hear all the time: a tune for the menus, and the air of each place.
 // An original tune, slow and a little mysterious, over a ticking clock.
@@ -121,15 +122,15 @@ function theme(b) {
 }
 var AIR = {
   theme: { len: 38.4, make: theme },
-  rain: { len: 30, make: b => rain(b, 0.5, 14, false, 11) },
+  rain: { len: 30, gain: 0.45, make: b => rain(b, 0.5, 14, false, 11) },
   clockroom: { len: 30, make: b => { rain(b, 0.13, 3, false, 21); ticktock(b, 1, 0.16, -0.5, 0.8); ticktock(b, 0.5, 0.06, 0.6, 1.5, 0.13); } },
   kitchen: { len: 30, make: b => { rain(b, 0.17, 4, false, 31); const r = rnd(5); for (let i = 0; i < 90; i++) { const t = (r() + 1) / 2 * 29, f = 240 + 120 * (r() + 1); tone(b, t, 0.08, f, f * 1.7, "sine", 0.05, 0.5, "pluck"); } } },
   // A small fire: soft rumble, crackles here and there, and the rain far away.
-  fire: { len: 30, make: b => { rain(b, 0.09, 2, false, 51); const r = rnd(77); let lp = 0; for (let i = 0; i < b.l.length; i++) { lp += 0.012 * (r() - lp); const v = lp * 0.9 * (1 + 0.4 * Math.sin(2 * Math.PI * 9 * i / b.l.length)); b.l[i] += v; b.r[i] += v; } for (let i = 0; i < 170; i++) { const t = (r() + 1) / 2 * 29.5, v = 0.05 + 0.09 * (r() + 1); noise(b, t, 0.012 + 0.01 * (r() + 1), v, r() * 0.4, true, 200); } } },
-  shed: { len: 30, make: b => { rain(b, 0.4, 45, true, 41); for (let t = 0.7; t < 29; t += 2.1) tone(b, t, 0.16, 520, 1100, "sine", 0.22, -0.5, "pluck"); } }
+  fire: { len: 30, gain: 0.7, make: b => { rain(b, 0.09, 2, false, 51); const r = rnd(77); let lp = 0; for (let i = 0; i < b.l.length; i++) { lp += 0.012 * (r() - lp); const v = lp * 0.9 * (1 + 0.4 * Math.sin(2 * Math.PI * 9 * i / b.l.length)); b.l[i] += v; b.r[i] += v; } for (let i = 0; i < 170; i++) { const t = (r() + 1) / 2 * 29.5, v = 0.05 + 0.09 * (r() + 1); noise(b, t, 0.012 + 0.01 * (r() + 1), v, r() * 0.4, true, 200); } } },
+  shed: { len: 30, gain: 0.5, make: b => { rain(b, 0.4, 45, true, 41); for (let t = 0.7; t < 29; t += 2.1) tone(b, t, 0.16, 520, 1100, "sine", 0.22, -0.5, "pluck"); } }
 };
 var MUSIC_NAMES = Object.keys(AIR);
-function makeMusic(name) { const A = AIR[name]; if (!A) return sbuf(0.1); const b = sbuf(A.len); A.make(b); return finish(b); }
+function makeMusic(name) { const A = AIR[name]; if (!A) return sbuf(0.1); const b = sbuf(A.len); A.make(b); return finish(b, A.gain || 1); }
 
 // 24-bit PCM WAV, 48,000 Hz, two channels.
 function wavBytes(b) {
