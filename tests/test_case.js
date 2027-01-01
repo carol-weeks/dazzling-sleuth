@@ -140,13 +140,13 @@ for (let half = 0; half < 4; half++) if (doing("days" + (half + 1))) {
   for (let i = 0; i < N; i++, day += 864e5) {
     G.setToday(new Date(day).toISOString().slice(0, 10)); if (i === 100) continue;      // one day missed
     open(s, ["quest"]); for (const t of G.quest(s).tasks) {
-      kinds.add(t.kind); if (t.have >= t.need) continue;
+      kinds.add(t.kind); assert(t.need <= 2, "the quest is easy"); if (t.kind.startsWith("play_")) { const g = t.kind.slice(5), was = s.pl[g]; s.pl[g] = 9; const p = G.PAGES.game(s, g, true); assert(p.buttons.some(b => /easy level for the daily quest/.test(b.label)), "an easy level"); if (was) s.pl[g] = was; else delete s.pl[g]; } if (t.have >= t.need) continue;
       if (t.kind.startsWith("play_")) { const id = t.kind.slice(5); if (id === "lock") { open(s, ["pznew", id, 1]); for (const n of G.puzzle(s.pz).secret) open(s, ["pz", "num", n]); } else if (id === "match") { open(s, ["pznew", id, 1]); const C = G.puzzle(s.pz).cards; for (let a = 0; a < C.length; a++) for (let b = a + 1; b < C.length; b++) if (C[a][1] === C[b][1]) { open(s, ["pz", "flip", a]); open(s, ["pz", "flip", b]); } } else if (id === "words") { open(s, ["pznew", id, 1]); for (const w of G.puzzle(s.pz).words) { open(s, ["pz", "cell", w.from]); open(s, ["pz", "cell", w.to]); } } else { open(s, ["pznew", id, 1]); for (const q of G.puzzle(s.pz).qs) open(s, ["pz", "pick", q.choices.indexOf(q.right)]); } }
       else { if (t.kind === "read") { open(s, ["history", G.FAMOUS.find(f => !s.read.includes(f.id)).id, -1]); continue; } const c = G.madeCase(t.kind === "daily" ? "d" + s.day.date : "g" + s.lv); facts(c); solve(c, s); }
     }
     assert(s.day.done, "quest not finished " + JSON.stringify(s.day)); assert.strictEqual(s.quest.streak, i < 100 ? i + 1 : i - 100); open(s, ["home"]); open(s, ["quest"]);
   }
-  assert.strictEqual(kinds.size, 14); assert.strictEqual(s.quest.total, N - 1);
+  assert.strictEqual(kinds.size, 11); assert.strictEqual(s.quest.total, N - 1);
   // An old save, from version 0.2.0, still works.
   const old = G.fixSave({ v: 1, cur: null, games: {}, solved: { clock: { stars: 2, level: "Standard" } } }); open(old, ["home"]); open(old, ["progress"]); assert.strictEqual(old.lv, 1);
 }
