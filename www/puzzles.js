@@ -119,9 +119,10 @@ function gameLevel(s, id) { return s.pl[id] || 1; }
 PAGES.games = function (s) {
   return page({ title: "Puzzle games", ambience: "theme", lines: [], back: ["home"], picture: "office", buttons: GAMES.map(function (g) { return B(g.name, ["game", g.id], "level " + gameLevel(s, g.id)); }).concat([B("Go back", ["home"])]) });
 };
-PAGES.game = function (s, id) {
+// daily: from the daily quest, where the easiest level is the first choice.
+PAGES.game = function (s, id, daily) {
   var g = gameOf(id), L = gameLevel(s, id), going = s.pz && s.pz.game === id && !s.pz.over;
-  return page({ title: g.name, lines: [g.about, "Level " + L + ": " + levelText(id, L) + "."], back: ["games"], picture: "office", buttons: [going ? B("Continue level " + s.pz.level, ["pz"]) : null, B("Play level " + L, ["pznew", id, L]), L > 1 ? B("Play an easier level", ["pznew", id, Math.max(1, L - 3)], "level " + Math.max(1, L - 3)) : null, B("Go back", ["games"])] });
+  return page({ title: g.name, lines: [g.about, "Level " + L + ": " + levelText(id, L) + "."], back: [daily ? "quest" : "games"], picture: "office", buttons: [daily && L > 1 ? B("Play an easy level for the daily quest", ["pznew", id, 1], "level 1") : null, going ? B("Continue level " + s.pz.level, ["pz"]) : null, B("Play level " + L, ["pznew", id, L]), L > 1 ? B("Play an easier level", ["pznew", id, Math.max(1, L - 3)], "level " + Math.max(1, L - 3)) : null, B("Go back", [daily ? "quest" : "games"])] });
 };
 PAGES.pznew = function (s, id, L) { s.no = (s.no || 0) + 1; s.pz = { game: id, level: L, no: s.no, st: [], open: -1, bad: 0, hints: 0, score: 0, over: false }; if (id === "trivia") s.pz.q = triviaPick(s, L); return PAGES.pz(s, "start"); };
 // One page draws every game. act: what the player just did.
@@ -204,17 +205,19 @@ function pzAsk(s, z, d, act, i, o) {
   return said + ask;
 }
 
-// ---- The daily quest: three small jobs, new every day.
+// ---- The daily quest: three small, easy jobs, new every day.
 var TODAY = null;       // tests set it
 function today() { if (TODAY) return TODAY; var d = new Date(), t = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + t(d.getMonth() + 1) + "-" + t(d.getDate()); }
 function dayNumber(t) { var p = t.split("-").map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 864e5); }
-var CASE_JOBS = [["clue", 5, "Find 5 new clues in any case"], ["ask", 6, "Hear 6 new statements in any case"], ["link", 2, "Reach 2 conclusions in any case"], ["solve", 1, "Solve any case"], ["daily", 1, "Solve the case of the day"], ["read", 1, "Read about a famous detective you have not read yet"]];
+var CASE_JOBS = [["clue", 2, "Find 2 new clues in any case"], ["ask", 2, "Hear 2 new statements in any case"], ["read", 1, "Read about a famous detective you have not read yet"]];
 function quest(s) {
   var t = today();
-  if (!s.day || s.day.date !== t) {
+  // Harder jobs from before 0.6.2 are changed for easy ones, if nobody began them.
+  var old = s.day && !s.day.easy && s.day.tasks.every(function (x) { return !x.have; });
+  if (!s.day || s.day.date !== t || old) {
     var jobs = CASE_JOBS.filter(function (j) { return j[0] !== "read" || s.read.length < FAMOUS.length; });      // nothing left to read: no such job
     var r = makeRng(seedOf("sona-quest-" + t)), two = pickN(r, GAMES, 2), job = jobs[Math.floor(r() * jobs.length)];
-    s.day = { date: t, done: false, tasks: [{ kind: "play_" + two[0].id, need: 1, have: 0, text: two[0].win }, { kind: "play_" + two[1].id, need: 1, have: 0, text: two[1].win }, { kind: job[0], need: job[1], have: 0, text: job[2] }] };
+    s.day = { date: t, easy: true, done: false, tasks: [{ kind: "play_" + two[0].id, need: 1, have: 0, text: two[0].win }, { kind: "play_" + two[1].id, need: 1, have: 0, text: two[1].win }, { kind: job[0], need: job[1], have: 0, text: job[2] }] };
   }
   return s.day;
 }
@@ -228,7 +231,7 @@ function streakNow(s) { var n = s.quest.last ? dayNumber(today()) - dayNumber(s.
 PAGES.quest = function (s) {
   var d = quest(s), fresh = d.done && d.tell, say = d.done ? "The quest is done! You have finished " + plural(s.quest.total, "daily quest") + ", " + plural(streakNow(s), "day") + " in a row. Come back tomorrow for a new one." : "Three small jobs for today. Do them in any order."; if (d.done) d.tell = false;
   return page({ title: "Daily quest", ambience: "theme", lines: [say], sound: fresh ? "solved" : "", sayWait: fresh ? 2600 : 0, back: ["home"], picture: "notebook", buttons: d.tasks.map(function (t) {
-    var to = /^play_/.test(t.kind) ? ["game", t.kind.slice(5)] : t.kind === "daily" ? ["case", "d" + d.date] : t.kind === "read" ? ["famous"] : s.cur && !s.games[s.cur].solved ? ["place"] : ["cases"];
+    var to = /^play_/.test(t.kind) ? ["game", t.kind.slice(5), true] : t.kind === "daily" ? ["case", "d" + d.date] : t.kind === "read" ? ["famous"] : s.cur && !s.games[s.cur].solved ? ["place"] : ["cases"];
     return B(t.text, to, t.have >= t.need ? "done" : t.need > 1 ? t.have + " of " + t.need + " done" : "to do");
   }).concat([B("Go back", ["home"])]) });
 };

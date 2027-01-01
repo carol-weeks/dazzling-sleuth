@@ -7,7 +7,7 @@ Version 0.6.1 has:
 - The Silent Clock, a case written by hand.
 - Cases without end. The game writes a new one for every level. Each is a little harder, up to medium at level 25, and then they stay at medium.
 - Eight puzzle games with levels without end: Mystery Match, Word Search, Secret Code, Number Lock, Mixed-up Letters, Odd One Out, Who Tells the Truth?, and Detective Trivia.
-- A daily quest and a case of the day.
+- A daily quest of three easy jobs, and a case of the day.
 - The history of 17 famous detectives, 8 from stories and 9 real people, from Sherlock Holmes to Kate Warne.
 - All 60 Sherlock Holmes stories by Arthur Conan Doyle, word for word. The voice reads them and turns the pages, and the place in every story is saved.
 
