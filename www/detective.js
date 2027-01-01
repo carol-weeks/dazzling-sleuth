@@ -5,7 +5,7 @@
 // A page is { title, lines, buttons, back, say }. "say" is a list of [who, words], so each person
 // has their own voice. A button has "go": the next page. Opening a page may change the save.
 "use strict";
-var VERSION = "0.6.0";
+var VERSION = "0.6.1";
 var WELCOME = "You are the detective. Search for clues, question people, think it over, and name the culprit with proof. There are cases without end, eight puzzle games, and a new quest every day.";
 var DIFFICULTY = {
   Guided: "The game tells you what to do next, and explains every mistake",

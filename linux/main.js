@@ -25,7 +25,7 @@ NS.HOLMES.load = id => readText(GLib.build_filenamev([WWW, "holmes", id + ".txt"
 // ---- Settings and players ---------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "dazzling-sleuth"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
-const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, sounds: true, effectsVolume: 90, music: true, musicVolume: 35, jazz: true, jazzVolume: 20,
+const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, voiceVolume: 70, sounds: true, effectsVolume: 90, music: true, musicVolume: 35, jazz: true, jazzVolume: 20,
   difficulty: "Standard", verbosity: "Normal", pictures: true, large: false, contrast: false };
 // Players saved under the first name of the game (Sona Detective Agency) come along.
 const OLD_PROFILES = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-detective-agency", "profiles.json"]);
@@ -46,6 +46,16 @@ function fillSettings(s) {
   return s;
 }
 
+// Every player has its own sink. The computer remembers one volume for each program, and gave the
+// volume of the quiet jazz to the voices too: state.restore-props turns that off for this app.
+function player(voice) {
+  const pb = Gst.ElementFactory.make("playbin", null); if (!pb) return null;
+  let sink = Gst.ElementFactory.make(FAKE_SINK ? "fakesink" : "pulsesink", null);
+  if (sink && !FAKE_SINK) { sink.set_property("client-name", "Dazzling Sleuth"); sink.set_property("stream-properties", Gst.Structure.from_string("props,application.name=(string)\"Dazzling Sleuth\",state.restore-props=(string)false")[0]); }
+  if (sink && FAKE_SINK && voice) sink.set_property("sync", true);   // the test hears the voice at its real speed
+  if (sink) pb.set_property("audio-sink", sink);
+  return pb;
+}
 // ---- Speech and sound ---------------------------------------------------------------------
 // The voices: voice_helper.py makes each piece with Piper, and one player plays them in order.
 class Speaker {
@@ -58,7 +68,7 @@ class Speaker {
       try { const c = {}; readText(GLib.build_filenamev([HERE, "natural_voices.cfg"])).split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) c[l.slice(0, i)] = l.slice(i + 1); }); if (c.helper) argv = [c.helper, this.dir, c.kristin, c.joe, c.alba, c.northern]; } catch (e) { /* no Piper here: eSpeak talks */ }
       this.proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
       this.pipe = this.proc.get_stdin_pipe(); this.lines = new Gio.DataInputStream({ base_stream: this.proc.get_stdout_pipe() }); this.listen();
-      this.pb = Gst.ElementFactory.make("playbin", null); if (FAKE_SINK) this.pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
+      this.pb = player(true);
       this.bus = this.pb.get_bus(); this.bus.add_signal_watch();
       this.bus.connect("message", (_b, m) => { if (m.type === Gst.MessageType.EOS || m.type === Gst.MessageType.ERROR) { if (m.type === Gst.MessageType.ERROR) this.failed++; this.pb.set_state(Gst.State.NULL); if (this.now) this.said.push(this.now.text); if (this.said.length > 200) this.said.shift(); const turn = this.now && this.now.id === this.turnAt && m.type === Gst.MessageType.EOS; this.now = null; if (turn) { this.turnAt = 0; this.onTurn(); } this.next(); } });
     } catch (e) { logError(e); this.pipe = null; }
@@ -74,11 +84,12 @@ class Speaker {
   next() {
     if (this.now || this.paused || !this.queue.length || !this.queue[0].ready) return;
     const q = this.queue.shift(); if (!q.path) { this.failed++; this.next(); return; }
-    this.now = q; this.pb.set_property("uri", GLib.filename_to_uri(q.path, null)); this.pb.set_state(Gst.State.PLAYING);
+    this.now = q; this.pb.set_property("uri", GLib.filename_to_uri(q.path, null)); this.volume(); this.pb.set_state(Gst.State.PLAYING);
   }
   send(o) { if (!this.pipe) return; try { this.pipe.write_all(new TextEncoder().encode(JSON.stringify(o) + "\n"), null); } catch (e) { this.pipe = null; } }
   // rate: 165 is normal.
   say(text, urgent, rate, who) { if (!this.pipe) return; if (urgent) this.stop(); for (const t of NS.SDAVoice.split(text)) { const q = { id: ++this.id, text: t }; this.queue.push(q); this.send({ id: q.id, who: !who || who === "narrator" ? this.settings().voice : who, speed: Math.round((rate || 165) / 1.65), text: t }); } }
+  volume() { if (this.pb) this.pb.set_property("volume", Math.max(0, Math.min(1, this.settings().voiceVolume / 100))); }
   busy() { return !!(this.now || this.queue.length); }
   pause() { this.paused = !this.paused; if (this.now) this.pb.set_state(this.paused ? Gst.State.PAUSED : Gst.State.PLAYING); else this.next(); }
   stop() { if (!this.pipe) return; this.turnAt = 0; this.paused = false; this.queue = []; this.now = null; this.pb.set_state(Gst.State.NULL); this.send({ drop: this.id }); }
@@ -103,16 +114,14 @@ class Audio {
   path(name) { return GLib.build_filenamev([this.dir, name + ".wav"]); }
   has(name) { return GLib.file_test(this.path(name), GLib.FileTest.EXISTS); }
   bin(file, vol) {
-    const pb = Gst.ElementFactory.make("playbin", null); if (!pb) return null;
-    if (FAKE_SINK) pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
+    const pb = player(); if (!pb) return null;
     pb.set_property("uri", GLib.filename_to_uri(file, null)); pb.set_property("volume", Math.max(0, Math.min(1.5, vol))); return pb;
   }
   // A few players, used again and again. (A new one for every sound leaks open files, and after a while the app goes silent.)
   player() {
     let p = this.players.find(q => !q.busy);
     if (!p && this.players.length < 10) {
-      const pb = Gst.ElementFactory.make("playbin", null); if (!pb) return null;
-      if (FAKE_SINK) pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
+      const pb = player(); if (!pb) return null;
       p = { pb: pb, busy: false, at: 0, pan: Gst.ElementFactory.make("audiopanorama", null), bus: pb.get_bus() };
       if (p.pan) pb.set_property("audio-filter", p.pan);
       const me = p; p.bus.add_signal_watch();
@@ -398,7 +407,7 @@ class Win {
     const [dbox, combo] = pick("_Difficulty:", "difficulty", NS.DIFFICULTY), [bbox] = pick("How much is _said:", "verbosity", NS.VERBOSITY);
     const who = Object.keys(NS.SDAVoice.VOICES), [vbox] = this.combo("The st_oryteller:", who.map(k => NS.SDAVoice.VOICES[k]), who.indexOf(st.voice), v => { st.voice = who[v]; this.persist(); this.say("Hello, my name is " + NS.SDAVoice.VOICES[st.voice].split(",")[0] + ". I will tell you the story.", true); });
     this.page("settings", "Settings", [dbox, bbox,
-      check("The app's own _voice", "speech", () => { if (!st.speech) this.speaker.stop(); }), vbox, check("Read _buttons aloud as I move", "speakMenus"), scale("Voice s_peed:", "rate", 90, 300),
+      check("The app's own _voice", "speech", () => { if (!st.speech) this.speaker.stop(); }), vbox, check("Read _buttons aloud as I move", "speakMenus"), scale("Voice s_peed:", "rate", 90, 300), scale("Voice volum_e:", "voiceVolume", 10, 100, () => this.speaker.volume()),
       check("Sound _effects", "sounds"), scale("Effects _volume:", "effectsVolume", 0, 100), check("_Background sound: rain, clocks and jazz", "music", () => this.audio.refreshMusic()), scale("Rain and clocks vol_ume:", "musicVolume", 0, 100, () => this.audio.musicVolume()), check("Soft _jazz", "jazz", () => this.audio.jazz()), scale("Ja_zz volume:", "jazzVolume", 0, 100, () => this.audio.jazz()),
       check("Show p_ictures", "pictures"), check("_Large text", "large", () => this.applyStyle()), check("_High contrast", "contrast", () => this.applyStyle()),
       this.label(this.user ? "Settings are saved for " + this.user + "." : "You are a guest: settings are not saved."), this.button("_Back", () => back())], combo); this.backFn = back;

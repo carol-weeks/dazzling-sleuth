@@ -37,10 +37,26 @@ WHO = {
 SMALL = 60      # short lines ("Middle.") are kept ready, up to 400 of them
 KEEP = 400      # sound files kept in the folder: more than the longest page needs
 
+def level(frames):
+    """Every voice equally loud. The loudest moments are rounded off, so nothing crackles."""
+    import numpy as np      # comes with Piper
+    x = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768
+    parts = x[:len(x) // 512 * 512].reshape(-1, 512)
+    power = (parts ** 2).mean(axis=1)
+    power = power[power > 0.0001]       # only where somebody speaks
+    if not len(power):
+        return frames
+    x = x * min(2.0, 0.17 / float(np.sqrt(power.mean())))
+    top = np.abs(x)
+    x = np.where(top > 0.5, np.sign(x) * (0.5 + 0.35 * np.tanh((top - 0.5) / 0.35)), x)
+    return (x * 32767).astype("<i2").tobytes()
+
+
 def finish(wav, pitch, seconds=0.06):
     """The pitch, and a very short silence first, so that the first sound is never clipped."""
     with wave.open(io.BytesIO(wav)) as r:
         params, frames = r.getparams(), r.readframes(r.getnframes())
+    frames = level(frames)
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
         w.setparams(params._replace(framerate=int(params.framerate * pitch)))

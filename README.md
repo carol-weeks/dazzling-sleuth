@@ -2,7 +2,7 @@
 
 A detective game for blind and sighted players. You search places for clues, question people who may lie, keep a notebook, link clues to conclusions, and name the culprit with proof. Every case can be solved by logic, without guessing.
 
-Version 0.6.0 has:
+Version 0.6.1 has:
 
 - The Silent Clock, a case written by hand.
 - Cases without end. The game writes a new one for every level. Each is a little harder, up to medium at level 25, and then they stay at medium.
